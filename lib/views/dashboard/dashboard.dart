@@ -371,14 +371,28 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     required List<DashboardTile> children,
   }) {
     final badgeBg = isDark
-        ? const Color(0x2EFF5C8A)
+        ? const Color(0x2EFF3B7F)
         : const Color(0xFFFFF0F5);
     final badgeBorder = isDark
-        ? const Color(0x66FF85A1)
+        ? const Color(0x80FF5C8A)
         : const Color(0xFFFFC2D4);
     final badgeTextColor = isDark
         ? const Color(0xFFFF85A1)
         : const Color(0xFFFF477E);
+    final isRunning = ref.watch(
+      runTimeProvider.select((state) => state != null),
+    );
+    final outboundMode = ref.watch(
+      patchClashConfigProvider.select((state) => state.mode),
+    );
+    final modeLabel = switch (outboundMode) {
+      Mode.rule => '规则模式',
+      Mode.global => '全局模式',
+      Mode.direct => '直连模式',
+    };
+    final statusDotColor = isRunning
+        ? (isDark ? duiduiMintNeon : const Color(0xFF10B981))
+        : context.colorScheme.onSurfaceVariant.withValues(alpha: 0.45);
     return CommonScaffold(
       title: title,
       titleWidget: Padding(
@@ -387,44 +401,118 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            ClipOval(
-              child: Image.asset(
-                'assets/images/icon.png',
-                width: 28,
-                height: 28,
-                fit: BoxFit.cover,
+            Container(
+              padding: const EdgeInsets.all(1.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [duiduiBerryPink, duiduiSakuraPink, duiduiMintNeon],
+                ),
+                boxShadow: isDark
+                    ? [
+                        BoxShadow(
+                          color: duiduiSakuraPink.withValues(alpha: 0.35),
+                          blurRadius: 8,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/images/icon.png',
+                  width: isMobileView ? 28 : 30,
+                  height: isMobileView ? 28 : 30,
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Flexible(
-              child: EmojiText(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: EmojiText(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (!isMobileView && title == appName) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: badgeBorder, width: 1),
+                          ),
+                          child: Text(
+                            '节点连接中心',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: badgeTextColor,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (globalState.isPre) const _PreviewMark(),
+                      const _UpdateMark(),
+                    ],
+                  ),
+                  if (!isMobileView) ...[
+                    const SizedBox(height: 1),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: statusDotColor,
+                            shape: BoxShape.circle,
+                            boxShadow: isRunning && isDark
+                                ? [
+                                    BoxShadow(
+                                      color: duiduiMintNeon.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                      blurRadius: 6,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '美少女怼怼 · $modeLabel · ${isRunning ? '运行中' : '待机中'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.labelSmall?.copyWith(
+                            fontSize: 11,
+                            height: 1.1,
+                            color: context.colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.8),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (!isMobileView && title == appName) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: badgeBorder, width: 1),
-                ),
-                child: Text(
-                  '节点连接中心',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: badgeTextColor,
-                    height: 1.2,
-                  ),
-                ),
-              ),
-            ],
-            if (globalState.isPre) const _PreviewMark(),
-            const _UpdateMark(),
           ],
         ),
       ),
@@ -471,20 +559,30 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // 怼怼云专属粉青轻奢装饰线（呼应节点连接中心卡片视觉）
+                      // 怼怼云专属粉青霓虹极光分割线（1:1 复刻 Surge 网关顶栏分割线）
                       Container(
                         height: 2.5,
-                        margin: const EdgeInsets.only(bottom: 12),
+                        margin: const EdgeInsets.only(bottom: 14),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(999),
                           gradient: const LinearGradient(
                             colors: [
-                              Color(0xFFFF477E),
-                              Color(0xFFFF85A1),
+                              duiduiBerryPink,
+                              duiduiSakuraPink,
                               Color(0xFF67C2CF),
-                              Color(0xFF14B8A6),
+                              duiduiMintNeon,
                             ],
                           ),
+                          boxShadow: isDark
+                              ? [
+                                  BoxShadow(
+                                    color: duiduiSakuraPink.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                    blurRadius: 10,
+                                  ),
+                                ]
+                              : null,
                         ),
                       ),
                       _buildIsEdit(
@@ -817,37 +915,42 @@ class _DashboardStartSwitchState extends ConsumerState<_DashboardStartSwitch> {
       ),
     );
     final isOutlined = style == StartSwitchStyle.outlined;
-    final trackColor = isOutlined
-        ? isLight
+    final useNeonPill = displayStart;
+    final trackColor = useNeonPill
+        ? Colors.transparent
+        : isOutlined
+        ? (isLight
               ? Color.lerp(
                   colorScheme.surface,
                   colorScheme.surfaceContainerLowest,
                   0.5,
                 )
-              : colorScheme.surfaceContainerHigh
-        : displayStart
-        ? colorScheme.primary.withValues(alpha: isLight ? 0.12 : 0.2)
-        : colorScheme.onSurface.withValues(alpha: 0.06);
-    final borderSide = isOutlined
-        ? BorderSide(
-            color: displayStart
-                ? colorScheme.primary.withValues(alpha: 0.45)
-                : colorScheme.outlineVariant.withValues(
-                    alpha: isLight ? 0.45 : 0.25,
-                  ),
-          )
-        : BorderSide.none;
-    final iconColor = displayStart
-        ? colorScheme.primary
-        : colorScheme.onSurfaceVariant;
+              : const Color(0xCC172036))
+        : (isLight
+              ? colorScheme.onSurface.withValues(alpha: 0.06)
+              : const Color(0xCC172036));
+    final borderSide = useNeonPill
+        ? BorderSide.none
+        : BorderSide(
+            color: isLight
+                ? colorScheme.outlineVariant.withValues(alpha: 0.45)
+                : duiduiSakuraPink.withValues(alpha: 0.38),
+          );
+    final iconColor = useNeonPill
+        ? Colors.white
+        : (isLight ? colorScheme.onSurfaceVariant : const Color(0xFFFF85A1));
     final labelMediumStyle = context.textTheme.labelMedium;
     final labels = [
       (
         offLabel ?? appLocalizations.disabled,
         !displayStart,
-        colorScheme.onSurfaceVariant,
+        isLight ? colorScheme.onSurfaceVariant : Colors.white.withValues(alpha: 0.85),
       ),
-      (onLabel ?? appLocalizations.enabled, displayStart, colorScheme.primary),
+      (
+        onLabel ?? appLocalizations.enabled,
+        displayStart,
+        Colors.white,
+      ),
     ];
 
     return Padding(
@@ -855,82 +958,106 @@ class _DashboardStartSwitchState extends ConsumerState<_DashboardStartSwitch> {
       child: AnimatedOpacity(
         opacity: isAvailable ? 1 : 0.38,
         duration: midDuration,
-        child: TextButton(
-          focusNode: _focusNode,
-          onPressed: canPress ? _handleStart : null,
-          style: ButtonStyle(
-            visualDensity: VisualDensity.standard,
-            padding: const WidgetStatePropertyAll(
-              EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            ),
-            minimumSize: const WidgetStatePropertyAll(Size.zero),
-            backgroundColor: WidgetStatePropertyAll(trackColor),
-            shape: WidgetStateProperty.resolveWith(
-              (states) => StadiumBorder(
-                side: states.contains(WidgetState.focused)
-                    ? BorderSide(color: colorScheme.primary, width: 2)
-                    : borderSide,
-              ),
-            ),
-          ),
-          child: Stack(
-            children: [
-              AnimatedPadding(
-                duration: midDuration,
-                curve: Curves.easeOutCubic,
-                padding: EdgeInsetsDirectional.only(
-                  start: displayStart ? 4 : 26,
-                  end: displayStart ? 26 : 4,
-                ),
-                child: SizedBox(
-                  height: 24,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      for (final (label, isActive, color) in labels)
-                        AnimatedOpacity(
-                          opacity: isActive ? 1 : 0,
-                          duration: midDuration,
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            style: labelMediumStyle?.copyWith(color: color),
-                          ),
-                        ),
-                    ],
+        child: DecoratedBox(
+          decoration: useNeonPill
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFFF709E), duiduiBerryPink],
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: duiduiBerryPink.withValues(
+                        alpha: isLight ? 0.32 : 0.50,
+                      ),
+                      blurRadius: 14,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                )
+              : const BoxDecoration(),
+          child: TextButton(
+            focusNode: _focusNode,
+            onPressed: canPress ? _handleStart : null,
+            style: ButtonStyle(
+              visualDensity: VisualDensity.standard,
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              ),
+              minimumSize: const WidgetStatePropertyAll(Size.zero),
+              backgroundColor: WidgetStatePropertyAll(trackColor),
+              shape: WidgetStateProperty.resolveWith(
+                (states) => StadiumBorder(
+                  side: states.contains(WidgetState.focused)
+                      ? BorderSide(color: colorScheme.primary, width: 2)
+                      : borderSide,
                 ),
               ),
-              Positioned.fill(
-                child: AnimatedAlign(
+            ),
+            child: Stack(
+              children: [
+                AnimatedPadding(
                   duration: midDuration,
                   curve: Curves.easeOutCubic,
-                  alignment: displayStart
-                      ? AlignmentDirectional.centerEnd
-                      : AlignmentDirectional.centerStart,
-                  child: SizedBox.square(
-                    dimension: 20,
-                    child: Center(
-                      child: isBusy
-                          ? RepaintBoundary(
-                              child: SizedBox.square(
-                                dimension: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: iconColor,
-                                ),
+                  padding: EdgeInsetsDirectional.only(
+                    start: displayStart ? 4 : 26,
+                    end: displayStart ? 26 : 4,
+                  ),
+                  child: SizedBox(
+                    height: 24,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        for (final (label, isActive, color) in labels)
+                          AnimatedOpacity(
+                            opacity: isActive ? 1 : 0,
+                            duration: midDuration,
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              style: labelMediumStyle?.copyWith(
+                                color: color,
+                                fontWeight: FontWeight.w600,
                               ),
-                            )
-                          : AppIcon(
-                              Icons.power_settings_new,
-                              size: 18,
-                              color: iconColor,
                             ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-              ),
-            ],
+                Positioned.fill(
+                  child: AnimatedAlign(
+                    duration: midDuration,
+                    curve: Curves.easeOutCubic,
+                    alignment: displayStart
+                        ? AlignmentDirectional.centerEnd
+                        : AlignmentDirectional.centerStart,
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: Center(
+                        child: isBusy
+                            ? RepaintBoundary(
+                                child: SizedBox.square(
+                                  dimension: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: iconColor,
+                                  ),
+                                ),
+                              )
+                            : AppIcon(
+                                Icons.power_settings_new,
+                                size: 18,
+                                color: iconColor,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

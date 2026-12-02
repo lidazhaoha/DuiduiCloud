@@ -52,6 +52,7 @@ const defaultWindowProps = WindowProps();
 const defaultAccessControl = AccessControl();
 final defaultThemeProps = ThemeProps(
   primaryColor: defaultPrimaryColor,
+  themeMode: ThemeMode.dark,
   usePhosphorIcons: system.isAndroid,
 );
 

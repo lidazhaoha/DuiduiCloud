@@ -403,3 +403,213 @@ class LineChartPainter extends CustomPainter {
     return false;
   }
 }
+
+/// 怼怼云双色霓虹实时曲线图（荧光薄荷青下行 + 樱花粉上行 + 水平虚线网格 + 端点微光）
+class AuroraDualLineChart extends StatelessWidget {
+  final List<Point> downPoints;
+  final List<Point> upPoints;
+  final Color downColor;
+  final Color upColor;
+  final bool isDark;
+
+  const AuroraDualLineChart({
+    super.key,
+    required this.downPoints,
+    required this.upPoints,
+    this.downColor = duiduiMintNeon,
+    this.upColor = duiduiSakuraPink,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _AuroraDualLineChartPainter(
+          downPoints: downPoints,
+          upPoints: upPoints,
+          downColor: downColor,
+          upColor: upColor,
+          isDark: isDark,
+        ),
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
+class _AuroraDualLineChartPainter extends CustomPainter {
+  final List<Point> downPoints;
+  final List<Point> upPoints;
+  final Color downColor;
+  final Color upColor;
+  final bool isDark;
+
+  const _AuroraDualLineChartPainter({
+    required this.downPoints,
+    required this.upPoints,
+    required this.downColor,
+    required this.upColor,
+    required this.isDark,
+  });
+
+  Path _buildSmoothPath(
+    List<Point> pts,
+    Size size,
+    double topPad,
+    double bottomPad,
+    double maxY,
+  ) {
+    final path = Path();
+    if (pts.isEmpty) return path;
+    final usableH = (size.height - topPad - bottomPad).clamp(1.0, size.height);
+    final count = pts.length;
+    final denomX = count > 1 ? (count - 1).toDouble() : 1.0;
+
+    double mapX(int i) => (i / denomX) * size.width;
+    double mapY(double y) {
+      final norm = maxY > 0 ? (y / maxY).clamp(0.0, 1.0) : 0.0;
+      return topPad + (1.0 - norm) * usableH;
+    }
+
+    path.moveTo(mapX(0), mapY(pts[0].y));
+    if (count > 2) {
+      var cx = mapX(1);
+      var cy = mapY(pts[1].y);
+      for (var i = 1; i < count - 1; i++) {
+        final nx = mapX(i + 1);
+        final ny = mapY(pts[i + 1].y);
+        path.quadraticBezierTo(cx, cy, (cx + nx) * 0.5, (cy + ny) * 0.5);
+        cx = nx;
+        cy = ny;
+      }
+    }
+    path.lineTo(mapX(count - 1), mapY(pts.last.y));
+    return path;
+  }
+
+  void _drawDashedLine(Canvas canvas, double y, double width, Paint paint) {
+    const dashW = 5.0;
+    const gapW = 5.0;
+    double x = 0;
+    while (x < width) {
+      final end = (x + dashW) < width ? (x + dashW) : width;
+      canvas.drawLine(Offset(x, y), Offset(end, y), paint);
+      x += dashW + gapW;
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+
+    const topPad = 10.0;
+    const bottomPad = 10.0;
+    final baseY = size.height - bottomPad;
+
+    // 1. 水平极细虚线网格
+    final gridPaint = Paint()
+      ..color = isDark
+          ? Colors.white.withValues(alpha: 0.09)
+          : Colors.black.withValues(alpha: 0.06)
+      ..strokeWidth = 1.0;
+    for (final frac in const [0.18, 0.50, 0.82]) {
+      final y = topPad + (baseY - topPad) * frac;
+      _drawDashedLine(canvas, y, size.width, gridPaint);
+    }
+
+    // 2. 计算上下行统一纵轴最大值（避免抖动并留呼吸感）
+    double maxY = 1024.0;
+    for (final p in downPoints) {
+      if (p.y > maxY) maxY = p.y;
+    }
+    for (final p in upPoints) {
+      if (p.y > maxY) maxY = p.y;
+    }
+    maxY *= 1.15;
+
+    // 3. 绘制樱花粉上行辅曲线
+    if (upPoints.length >= 2) {
+      final upPath = _buildSmoothPath(upPoints, size, topPad, bottomPad, maxY);
+      final upStroke = Paint()
+        ..color = upColor.withValues(alpha: isDark ? 0.88 : 0.80)
+        ..strokeWidth = 1.7
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke;
+      canvas.drawPath(upPath, upStroke);
+    }
+
+    // 4. 绘制荧光薄荷青下行主曲线（柔和渐变填充 + 霓虹外光晕 + 锐利主线 + 末端发光圆点）
+    if (downPoints.length >= 2) {
+      final downPath = _buildSmoothPath(
+        downPoints,
+        size,
+        topPad,
+        bottomPad,
+        maxY,
+      );
+
+      final fillPath = Path.from(downPath)
+        ..lineTo(size.width, size.height)
+        ..lineTo(0, size.height)
+        ..close();
+      final fillPaint = Paint()
+        ..style = PaintingStyle.fill
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            downColor.withValues(alpha: isDark ? 0.24 : 0.18),
+            downColor.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+      canvas.drawPath(fillPath, fillPaint);
+
+      if (isDark) {
+        final glowPaint = Paint()
+          ..color = downColor.withValues(alpha: 0.32)
+          ..strokeWidth = 6.5
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 4.0);
+        canvas.drawPath(downPath, glowPaint);
+      }
+
+      final mainStroke = Paint()
+        ..color = downColor
+        ..strokeWidth = 2.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke;
+      canvas.drawPath(downPath, mainStroke);
+
+      // 末端发光圆珠
+      final lastNorm = maxY > 0 ? (downPoints.last.y / maxY).clamp(0.0, 1.0) : 0.0;
+      final endPt = Offset(
+        size.width - 3,
+        topPad + (1.0 - lastNorm) * (baseY - topPad),
+      );
+      if (isDark) {
+        canvas.drawCircle(
+          endPt,
+          7.0,
+          Paint()
+            ..color = downColor.withValues(alpha: 0.35)
+            ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 4.0),
+        );
+      }
+      canvas.drawCircle(endPt, 3.6, Paint()..color = downColor);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AuroraDualLineChartPainter oldDelegate) {
+    return oldDelegate.isDark != isDark ||
+        oldDelegate.downColor != downColor ||
+        oldDelegate.upColor != upColor ||
+        !_pointsEqual(oldDelegate.downPoints, downPoints) ||
+        !_pointsEqual(oldDelegate.upPoints, upPoints);
+  }
+}

@@ -777,15 +777,12 @@ class AppSidebarContainer extends ConsumerWidget {
             context.colorScheme.surfaceContainerLowest,
             0.85,
           )!
-        : Color.lerp(
-            washColor,
-            context.colorScheme.surfaceContainerHigh,
-            0.35,
-          )!;
+        : duiduiMidnightBg;
     return _SidebarOverlay(
       child: _WashBackground(
         baseColor: baseColor,
         washColor: washColor,
+        isDark: !isLight,
         child: Material(
           color: Colors.transparent,
           child: Stack(
@@ -1290,23 +1287,27 @@ class _SidebarFlyoutState extends ConsumerState<_SidebarFlyout>
 class _WashBackground extends StatelessWidget {
   final Color baseColor;
   final Color washColor;
+  final bool isDark;
   final Widget child;
 
   const _WashBackground({
     required this.baseColor,
     required this.washColor,
+    required this.isDark,
     required this.child,
   });
 
-  Decoration _wash(Alignment center, double radius) {
+  Decoration _radialGlow(Alignment center, double radius, Color color, double peakAlpha) {
     return BoxDecoration(
       gradient: RadialGradient(
         center: center,
         radius: radius,
-        stops: const [0, 0.25, 0.5, 0.75, 1],
+        stops: const [0.0, 0.35, 0.7, 1.0],
         colors: [
-          for (final alpha in const [1.0, 0.8, 0.45, 0.14, 0.0])
-            washColor.withValues(alpha: alpha),
+          color.withValues(alpha: peakAlpha),
+          color.withValues(alpha: peakAlpha * 0.48),
+          color.withValues(alpha: peakAlpha * 0.14),
+          color.withValues(alpha: 0.0),
         ],
       ),
     );
@@ -1314,15 +1315,45 @@ class _WashBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (baseColor == washColor) {
-      return ColoredBox(color: baseColor, child: child);
+    if (isDark) {
+      // 暗夜粉青极光氛围：午夜深空蓝黑底 + 左上柔和樱花粉光晕 + 右下幽深薄荷青光晕
+      return ColoredBox(
+        color: baseColor,
+        child: DecoratedBox(
+          decoration: _radialGlow(
+            const Alignment(-0.88, -0.88),
+            1.15,
+            duiduiBerryPink,
+            0.15,
+          ),
+          child: DecoratedBox(
+            decoration: _radialGlow(
+              const Alignment(0.92, 0.92),
+              1.18,
+              duiduiMintNeon,
+              0.13,
+            ),
+            child: child,
+          ),
+        ),
+      );
     }
     return ColoredBox(
       color: baseColor,
       child: DecoratedBox(
-        decoration: _wash(const Alignment(-1, -1), 1.2),
+        decoration: _radialGlow(
+          const Alignment(-0.9, -0.9),
+          1.1,
+          duiduiSakuraPink,
+          0.07,
+        ),
         child: DecoratedBox(
-          decoration: _wash(const Alignment(-1, 1.1), 1),
+          decoration: _radialGlow(
+            const Alignment(0.95, 0.95),
+            1.1,
+            const Color(0xFF14B8A6),
+            0.07,
+          ),
           child: child,
         ),
       ),

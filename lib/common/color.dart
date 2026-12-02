@@ -119,12 +119,32 @@ Color _capChroma(Color color, double maxChroma) {
   return Color(Hct.from(hct.hue, maxChroma, hct.tone).toInt());
 }
 
+// 怼怼云暗夜粉青极光玻璃专属色板
+const duiduiSakuraPink = Color(0xFFFF5C8A);
+const duiduiBerryPink = Color(0xFFFF3B7F);
+const duiduiMintNeon = Color(0xFF19E6BA);
+const duiduiMintGlow = Color(0xFF4DF5D3);
+const duiduiMidnightBg = Color(0xFF0B0E17);
+
 extension ColorSchemeExtension on ColorScheme {
   Color get pageColor =>
       brightness == Brightness.dark ? surface : surfaceContainer;
 
   ColorScheme toNeutralSurfaces() {
-    final paper = brightness == Brightness.light ? 1.5 : 3.0;
+    if (brightness == Brightness.dark) {
+      return copyWith(
+        surface: duiduiMidnightBg,
+        surfaceDim: const Color(0xFF080B12),
+        surfaceBright: const Color(0xFF1F2842),
+        surfaceContainerLowest: const Color(0xFF090C14),
+        surfaceContainerLow: const Color(0xFF101524),
+        surfaceContainer: const Color(0xFF13192B),
+        surfaceContainerHigh: const Color(0xFF172036),
+        surfaceContainerHighest: const Color(0xFF212C48),
+        outlineVariant: const Color(0xFF2E3D60),
+      );
+    }
+    const paper = 1.5;
     return copyWith(
       surface: _capChroma(surface, paper),
       surfaceBright: _capChroma(surfaceBright, paper),

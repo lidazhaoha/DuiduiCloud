@@ -19,6 +19,7 @@ while kill -0 "\$1" 2>/dev/null; do sleep 0.2; done
 rm -rf "\$3.old"
 if mv "\$3" "\$3.old"; then
   if ditto "\$2" "\$3"; then
+    xattr -dr com.apple.quarantine "\$3" 2>/dev/null || true
     rm -rf "\$3.old"
   else
     rm -rf "\$3"

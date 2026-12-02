@@ -143,19 +143,30 @@ class CommonCard extends StatelessWidget {
 
   BorderSide getBorderSide(BuildContext context, Set<WidgetState> states) {
     final colorScheme = context.colorScheme;
+    final isLight = colorScheme.brightness == Brightness.light;
     final hoverColor = isSelected
         ? colorScheme.primary.opacity80
-        : colorScheme.primary.opacity60;
+        : (isLight
+              ? colorScheme.primary.opacity60
+              : duiduiSakuraPink.withValues(alpha: 0.55));
     if (states.contains(WidgetState.hovered) ||
         states.contains(WidgetState.focused) ||
         states.contains(WidgetState.pressed)) {
       return BorderSide(
         color: hoverColor,
+        width: 1.1,
+        strokeAlign: BorderSide.strokeAlignInside,
+      );
+    }
+    if (!isLight && !isSelected) {
+      // 暗夜极光玻璃卡标配：通透 1px 微亮玻璃细描边
+      return BorderSide(
+        color: Colors.white.withValues(alpha: subtle ? 0.07 : 0.11),
+        width: 1.0,
         strokeAlign: BorderSide.strokeAlignInside,
       );
     }
     if (elevated && !isSelected && !subtle) return BorderSide.none;
-    final isLight = colorScheme.brightness == Brightness.light;
     final alpha = isSelected
         ? 1.0
         : (subtle
@@ -182,10 +193,10 @@ class CommonCard extends StatelessWidget {
                   colorScheme.surfaceContainerLowest,
                   0.5,
                 )
-              : colorScheme.surfaceContainerHigh);
+              : const Color(0xD9161E34));
     final tint = states.contains(WidgetState.pressed)
-        ? 0.07
-        : (states.contains(WidgetState.hovered) ? 0.03 : 0.0);
+        ? 0.09
+        : (states.contains(WidgetState.hovered) ? 0.05 : 0.0);
     if (base == null || tint == 0) return base;
     return Color.alphaBlend(colorScheme.primary.withValues(alpha: tint), base);
   }
