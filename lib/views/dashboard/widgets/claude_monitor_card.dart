@@ -2,11 +2,17 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:bett_box/common/common.dart';
+import 'package:bett_box/providers/providers.dart';
 import 'package:bett_box/state.dart';
 import 'package:bett_box/widgets/widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'cockpit_bus.dart';
 
 class _ClaudeCheckSnapshot {
   final String claudeIp;
@@ -57,15 +63,18 @@ class _ClaudeCheckSnapshot {
 }
 
 /// 1:1 参考 https://ip.net.coffee/claude/ 的 Claude AI 出口监测与 IP 纯净度大卡
-class ClaudeMonitorCard extends StatefulWidget {
+class ClaudeMonitorCard extends ConsumerStatefulWidget {
   const ClaudeMonitorCard({super.key});
 
   @override
-  State<ClaudeMonitorCard> createState() => _ClaudeMonitorCardState();
+  ConsumerState<ClaudeMonitorCard> createState() => _ClaudeMonitorCardState();
 }
 
-class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
+class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
   static _ClaudeCheckSnapshot? _cached;
+  static int? _lastCheckedIpNum;
+  static String? _lastCheckedNode;
+  static int _checkEpoch = 0;
 
   static const _restrictedRegions = <String, String>{
     'CN': '中国大陆',
@@ -86,15 +95,58 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
 
   _ClaudeCheckSnapshot? _data = _cached;
   bool _loading = false;
+  Timer? _refreshDebounce;
+  bool _pendingRecheck = false;
+  String? _inFlightNode;
+  CancelToken? _activeCancelToken;
+  Dio? _activeDio;
 
   @override
   void initState() {
     super.initState();
-    if (_cached == null) {
+    final cached = _cached;
+    if (cached != null && cached.claudeIp.isNotEmpty) {
+      CockpitBus.setClaudeExitIp(cached.claudeIp);
+    }
+    final currentIpNum = ref.read(checkIpNumProvider);
+    final currentNode = globalState.getCurrentOutboundNode();
+    final stale =
+        _lastCheckedIpNum != null &&
+        (_lastCheckedIpNum != currentIpNum || _lastCheckedNode != currentNode);
+    if (cached == null || cached.error != null || stale) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_runCheck());
+        if (!mounted) return;
+        if (ref.read(runTimeProvider) != null) {
+          unawaited(_runCheck());
+        }
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _refreshDebounce?.cancel();
+    _activeCancelToken?.cancel('disposed');
+    _activeDio?.close(force: true);
+    _activeCancelToken = null;
+    _activeDio = null;
+    super.dispose();
+  }
+
+  void _scheduleAutoCheck(Duration delay) {
+    _refreshDebounce?.cancel();
+    _refreshDebounce = Timer(delay, () {
+      if (!mounted) return;
+      if (ref.read(runTimeProvider) == null) return;
+      final currentNode = globalState.getCurrentOutboundNode();
+      if (_loading) {
+        if (_inFlightNode != currentNode) {
+          _pendingRecheck = true;
+        }
+        return;
+      }
+      unawaited(_runCheck());
+    });
   }
 
   Dio _createProxyDio({Duration timeout = const Duration(seconds: 9)}) {
@@ -132,11 +184,13 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
   Future<({Map<String, String> trace, int? latencyMs})> _fetchTrace(
     Dio dio,
     String url,
+    CancelToken cancelToken,
   ) async {
     final sw = Stopwatch()..start();
     try {
       final res = await dio.get<String>(
         url,
+        cancelToken: cancelToken,
         options: Options(responseType: ResponseType.plain),
       );
       sw.stop();
@@ -183,14 +237,26 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
 
   Future<void> _runCheck() async {
     if (_loading) return;
-    setState(() => _loading = true);
+    final epoch = ++_checkEpoch;
+    final checkedIpNum = ref.read(checkIpNumProvider);
+    final checkedNode = globalState.getCurrentOutboundNode();
+    _inFlightNode = checkedNode;
+    final cancelToken = CancelToken();
     final dio = _createProxyDio();
+    _activeCancelToken = cancelToken;
+    _activeDio = dio;
+    setState(() => _loading = true);
     try {
       final results = await Future.wait([
-        _fetchTrace(dio, 'https://claude.ai/cdn-cgi/trace'),
-        _fetchTrace(dio, 'https://www.anthropic.com/cdn-cgi/trace'),
-        _fetchTrace(dio, 'https://1.1.1.1/cdn-cgi/trace'),
+        _fetchTrace(dio, 'https://claude.ai/cdn-cgi/trace', cancelToken),
+        _fetchTrace(
+          dio,
+          'https://www.anthropic.com/cdn-cgi/trace',
+          cancelToken,
+        ),
+        _fetchTrace(dio, 'https://1.1.1.1/cdn-cgi/trace', cancelToken),
       ]);
+      if (!mounted || epoch != _checkEpoch) return;
 
       final claudeRes = results[0];
       final anthropicRes = results[1];
@@ -209,42 +275,56 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
           error: '未获取到 Claude 出口 IP，请确认代理已开启且可访问 claude.ai',
         );
         _cached = snap;
+        _lastCheckedIpNum = checkedIpNum;
+        _lastCheckedNode = checkedNode;
         if (mounted) setState(() => _data = snap);
         return;
       }
+
+      // 成功拿到 Claude 出口 IP 后立即广播给驾驶舱总线，供路由追踪等卡片联动使用
+      CockpitBus.setClaudeExitIp(claudeIp);
 
       Map<String, dynamic>? riskMap;
       try {
         final r = await dio.get<dynamic>(
           'https://ip.net.coffee/api/iprisk/${Uri.encodeComponent(claudeIp)}',
+          cancelToken: cancelToken,
           options: Options(responseType: ResponseType.json),
         );
-        if (r.statusCode == 200 && r.data is Map) {
-          riskMap = Map<String, dynamic>.from(r.data as Map);
+        final rawData = r.data;
+        if (r.statusCode == 200 && rawData is Map<Object?, Object?>) {
+          riskMap = Map<String, dynamic>.from(rawData);
         }
       } catch (_) {}
+      if (!mounted || epoch != _checkEpoch) return;
 
       // 兜底：若 ip.net.coffee 暂时不可达，回退到 api.ipapi.is 解析基础风控与归属地
       if (riskMap == null) {
         try {
           final r = await dio.get<dynamic>(
             'https://api.ipapi.is/?q=${Uri.encodeComponent(claudeIp)}',
+            cancelToken: cancelToken,
             options: Options(responseType: ResponseType.json),
           );
-          if (r.statusCode == 200 && r.data is Map) {
-            final m = Map<String, dynamic>.from(r.data as Map);
-            final asnObj = m['asn'] is Map
-                ? Map<String, dynamic>.from(m['asn'] as Map)
+          final rawFallback = r.data;
+          if (r.statusCode == 200 && rawFallback is Map<Object?, Object?>) {
+            final m = Map<String, dynamic>.from(rawFallback);
+            final rawAsn = m['asn'];
+            final asnObj = rawAsn is Map<Object?, Object?>
+                ? Map<String, dynamic>.from(rawAsn)
                 : const <String, dynamic>{};
-            final compObj = m['company'] is Map
-                ? Map<String, dynamic>.from(m['company'] as Map)
+            final rawComp = m['company'];
+            final compObj = rawComp is Map<Object?, Object?>
+                ? Map<String, dynamic>.from(rawComp)
                 : const <String, dynamic>{};
-            final locObj = m['location'] is Map
-                ? Map<String, dynamic>.from(m['location'] as Map)
+            final rawLoc = m['location'];
+            final locObj = rawLoc is Map<Object?, Object?>
+                ? Map<String, dynamic>.from(rawLoc)
                 : const <String, dynamic>{};
             final cType = (compObj['type'] ?? asnObj['type'] ?? '')
                 .toString()
                 .toLowerCase();
+            final fallbackCc = (locObj['country_code'] ?? '').toString().trim();
             riskMap = {
               'asn': asnObj['asn'],
               'asOrganization':
@@ -259,14 +339,16 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
               'is_crawler': _asBool(m['is_crawler']),
               'is_abuser': _asBool(m['is_abuser']),
               'country': (locObj['country'] ?? '').toString(),
-              'countryCode': (locObj['country_code'] ?? '').toString(),
+              'countryCode': fallbackCc.isNotEmpty ? fallbackCc : null,
               'city': (locObj['city'] ?? '').toString(),
             };
           }
         } catch (_) {}
       }
+      if (!mounted || epoch != _checkEpoch) return;
 
-      final cc = (riskMap?['countryCode']?.toString() ?? claudeLoc).toUpperCase();
+      final rawCc = riskMap?['countryCode']?.toString().trim() ?? '';
+      final cc = (rawCc.isNotEmpty ? rawCc : claudeLoc).toUpperCase();
       final restrictedName = _restrictedRegions[cc];
       final isRestricted = restrictedName != null;
 
@@ -294,7 +376,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
 
       final aiVerdict = riskMap?['ai_verdict'];
       String? verdictText;
-      if (aiVerdict is Map && aiVerdict['label'] != null) {
+      if (aiVerdict is Map<Object?, Object?> && aiVerdict['label'] != null) {
         verdictText = aiVerdict['label'].toString();
       }
 
@@ -323,20 +405,41 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
         checkedAt: DateTime.now(),
       );
       _cached = snap;
+      _lastCheckedIpNum = checkedIpNum;
+      _lastCheckedNode = checkedNode;
       if (mounted) setState(() => _data = snap);
     } finally {
+      if (identical(_activeDio, dio)) {
+        _activeDio = null;
+        _activeCancelToken = null;
+      }
+      _inFlightNode = null;
       dio.close(force: true);
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        if (_pendingRecheck) {
+          _pendingRecheck = false;
+          if (ref.read(runTimeProvider) != null) {
+            unawaited(_runCheck());
+          }
+        }
+      }
     }
   }
 
-  Color _scoreColor(int? score, bool restricted) {
-    if (restricted) return const Color(0xFFFF4D6D);
+  Color _scoreColor(int? score, bool restricted, bool isDark) {
+    if (restricted) {
+      return isDark ? const Color(0xFFFF4D6D) : const Color(0xFFE11D48);
+    }
     if (score == null) return const Color(0xFF94A3B8);
-    if (score >= 80) return duiduiMintNeon;
-    if (score >= 50) return const Color(0xFF67C2CF);
-    if (score >= 25) return const Color(0xFFFBBF24);
-    return const Color(0xFFFF4D6D);
+    if (score >= 80) return isDark ? duiduiMintNeon : const Color(0xFF0D9488);
+    if (score >= 50) {
+      return isDark ? const Color(0xFF67C2CF) : const Color(0xFF0284C7);
+    }
+    if (score >= 25) {
+      return isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706);
+    }
+    return isDark ? const Color(0xFFFF4D6D) : const Color(0xFFE11D48);
   }
 
   Widget _buildRiskPill(
@@ -391,7 +494,9 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
             style: context.textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.w600,
               color: isDanger
-                  ? const Color(0xFFFF8FA3)
+                  ? (isDark
+                        ? const Color(0xFFFF8FA3)
+                        : const Color(0xFFBE123C))
                   : (isDark
                         ? Colors.white.withValues(alpha: 0.85)
                         : const Color(0xFF334155)),
@@ -410,12 +515,16 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
   }) {
     final ok = latencyMs != null;
     final color = !ok
-        ? const Color(0xFFFF4D6D)
+        ? (isDark ? const Color(0xFFFF4D6D) : const Color(0xFFE11D48))
         : (latencyMs < 250
-              ? duiduiMintNeon
+              ? (isDark ? duiduiMintNeon : const Color(0xFF0D9488))
               : (latencyMs < 550
-                    ? const Color(0xFF67C2CF)
-                    : const Color(0xFFFBBF24)));
+                    ? (isDark
+                          ? const Color(0xFF67C2CF)
+                          : const Color(0xFF0284C7))
+                    : (isDark
+                          ? const Color(0xFFFBBF24)
+                          : const Color(0xFFD97706))));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -458,19 +567,128 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
     );
   }
 
+  /// 核心未运行且尚无有效结果时的暗夜极光待机提示卡片
+  Widget _buildStandbyCard(
+    BuildContext context, {
+    required bool isDark,
+    String? lastError,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? [
+                  const Color(0xAA10172B),
+                  duiduiSakuraPink.withValues(alpha: 0.08),
+                  duiduiMintNeon.withValues(alpha: 0.09),
+                ]
+              : [
+                  const Color(0xFFF8FAFC),
+                  duiduiSakuraPink.withValues(alpha: 0.05),
+                  duiduiMintNeon.withValues(alpha: 0.06),
+                ],
+        ),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.07),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              color: isDark
+                  ? duiduiMintNeon.withValues(alpha: 0.12)
+                  : duiduiMintNeon.withValues(alpha: 0.14),
+              border: Border.all(
+                color: isDark
+                    ? duiduiMintNeon.withValues(alpha: 0.35)
+                    : const Color(0xFF0D9488).withValues(alpha: 0.30),
+              ),
+            ),
+            child: Icon(
+              Icons.power_settings_new_rounded,
+              size: 18,
+              color: isDark ? duiduiMintGlow : const Color(0xFF0F766E),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '代理核心未启动，开启代理后将自动体检 Claude 出口与纯净度',
+                  style: context.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.86)
+                        : const Color(0xFF334155),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  lastError != null
+                      ? '直连探测暂未获取到出口，开启代理后将自动复检，或点击右上角「一键体检」重试'
+                      : '若当前网络已具备外部出口，也可直接点击右上角「一键体检」立即检测',
+                  style: context.textTheme.labelSmall?.copyWith(
+                    fontSize: 11,
+                    color: context.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.78,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // 监听节点切换 / IP 重检计数变化（800ms 防抖，且仅在核心运行时自动触发）
+    ref.listen<int>(checkIpNumProvider, (prev, next) {
+      if (prev == next) return;
+      if (ref.read(runTimeProvider) == null) return;
+      _scheduleAutoCheck(const Duration(milliseconds: 800));
+    });
+
+    // 监听代理核心从停止变为启动，延迟 600ms 自动触发体检
+    ref.listen<bool>(runTimeProvider.select((s) => s != null), (prev, next) {
+      if (prev == false && next) {
+        _scheduleAutoCheck(const Duration(milliseconds: 600));
+      }
+    });
+
+    final isRunning = ref.watch(runTimeProvider.select((s) => s != null));
     final isDark = context.colorScheme.brightness == Brightness.dark;
     final data = _data;
-    final score = data?.trustScore;
-    final sColor = _scoreColor(score, data?.restricted ?? false);
-    final flag = (data != null && data.claudeLoc.length == 2)
-        ? utils.countryCodeToEmoji(data.claudeLoc)
+    final validData =
+        (data != null && data.error == null && data.claudeIp.isNotEmpty)
+        ? data
+        : null;
+    final hasValidData = validData != null;
+    final score = validData?.trustScore;
+    final sColor = _scoreColor(score, validData?.restricted ?? false, isDark);
+    final flag = (validData != null && validData.claudeLoc.length == 2)
+        ? utils.countryCodeToEmoji(validData.claudeLoc)
         : '🌐';
-    final splitDiff = data != null &&
-        data.claudeIp.isNotEmpty &&
-        data.cfIp.isNotEmpty &&
-        data.claudeIp != data.cfIp;
+    final splitDiff = validData != null &&
+        validData.claudeIp.isNotEmpty &&
+        validData.cfIp.isNotEmpty &&
+        validData.claudeIp != validData.cfIp;
 
     return CommonCard(
       radius: 22,
@@ -503,18 +721,35 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                 Row(
                   children: [
                     Container(
-                      width: 28,
-                      height: 28,
+                      width: 30,
+                      height: 30,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(9),
-                        gradient: const LinearGradient(
-                          colors: [duiduiBerryPink, duiduiSakuraPink],
+                        borderRadius: BorderRadius.circular(10),
+                        color: isDark
+                            ? const Color(0xFF1A1E33)
+                            : const Color(0xFFFFF4EE),
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0x66D97757)
+                              : const Color(0x4DD97757),
+                          width: 1,
                         ),
+                        boxShadow: isDark
+                            ? const [
+                                BoxShadow(
+                                  color: Color(0x28D97757),
+                                  blurRadius: 8,
+                                  offset: Offset(0, 2),
+                                ),
+                              ]
+                            : null,
                       ),
-                      child: const Icon(
-                        Icons.verified_user_rounded,
-                        size: 16,
-                        color: Colors.white,
+                      child: SvgPicture.asset(
+                        'assets/svg/Claude.svg',
+                        width: 17,
+                        height: 17,
+                        fit: BoxFit.contain,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -522,44 +757,59 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
                                 'Claude AI 出口与纯净度监测',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: context.textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () => globalState.openUrl(
-                                  'https://ip.net.coffee/claude/',
-                                ),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
+                              MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  onTap: () => unawaited(
+                                    globalState.openUrl(
+                                      'https://ip.net.coffee/claude/',
+                                    ),
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? Colors.white.withValues(alpha: 0.06)
-                                        : Colors.black.withValues(alpha: 0.05),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    'ip.net.coffee ↗',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      color: context.colorScheme.onSurfaceVariant,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? Colors.white.withValues(alpha: 0.06)
+                                          : Colors.black.withValues(
+                                              alpha: 0.05,
+                                            ),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      'ip.net.coffee ↗',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        color: context
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                          if (data != null)
+                          if (data != null && (hasValidData || isRunning))
                             Text(
                               '检测时间 ${data.checkedAt.hour.toString().padLeft(2, '0')}:${data.checkedAt.minute.toString().padLeft(2, '0')}:${data.checkedAt.second.toString().padLeft(2, '0')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: context.textTheme.labelSmall?.copyWith(
                                 fontSize: 10.5,
                                 color: context.colorScheme.onSurfaceVariant
@@ -569,6 +819,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(999),
@@ -631,7 +882,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                if (data == null && _loading)
+                if (!hasValidData && _loading)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 20),
                     child: Row(
@@ -643,16 +894,26 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         ),
                         const SizedBox(width: 10),
-                        Text(
-                          '正在检测 Claude 出口 IP 与 Trust Score…',
-                          style: context.textTheme.bodySmall?.copyWith(
-                            color: context.colorScheme.onSurfaceVariant,
+                        Flexible(
+                          child: Text(
+                            '正在检测 Claude 出口 IP 与 Trust Score…',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.bodySmall?.copyWith(
+                              color: context.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   )
-                else if (data?.error != null)
+                else if (!isRunning && !hasValidData)
+                  _buildStandbyCard(
+                    context,
+                    isDark: isDark,
+                    lastError: data?.error,
+                  )
+                else if (data?.error case final errorText?)
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -661,14 +922,17 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                       border: Border.all(color: const Color(0x55FF4D6D)),
                     ),
                     child: Text(
-                      data!.error!,
+                      errorText,
                       style: context.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFFFF8FA3),
+                        color: isDark
+                            ? const Color(0xFFFF8FA3)
+                            : const Color(0xFFBE123C),
                       ),
                     ),
                   )
-                else if (data != null) ...[
-                  if (data.restricted && data.restrictedReason != null) ...[
+                else if (validData != null) ...[
+                  if (validData.restricted &&
+                      validData.restrictedReason != null) ...[
                     Container(
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.symmetric(
@@ -682,17 +946,21 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.warning_amber_rounded,
                             size: 16,
-                            color: Color(0xFFFF6B81),
+                            color: isDark
+                                ? const Color(0xFFFF6B81)
+                                : const Color(0xFFE11D48),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              data.restrictedReason!,
+                              validData.restrictedReason!,
                               style: context.textTheme.labelMedium?.copyWith(
-                                color: const Color(0xFFFF9EB0),
+                                color: isDark
+                                    ? const Color(0xFFFF9EB0)
+                                    : const Color(0xFFBE123C),
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -767,7 +1035,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                                     ),
                                   ),
                                   child: Text(
-                                    data.restricted
+                                    validData.restricted
                                         ? '受限区域'
                                         : (score != null
                                               ? _scoreLabel(score)
@@ -791,7 +1059,10 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                                   0.0,
                                   double.infinity,
                                 );
-                                final knobX = maxTrack * pct;
+                                final knobX = (maxTrack * pct).clamp(
+                                  0.0,
+                                  maxTrack,
+                                );
                                 return SizedBox(
                                   height: 12,
                                   child: Stack(
@@ -842,7 +1113,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              data.restricted
+                              validData.restricted
                                   ? '建议立刻切换到美/日/欧纯净节点'
                                   : (score != null
                                         ? _scoreComment(score)
@@ -859,22 +1130,76 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                       final detailCol = Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // 出口 IP + 地区 + 属性
+                          // 出口 IP（点击复制）+ CF 节点 + 属性 + 追踪跃点联动按钮
                           Wrap(
                             spacing: 8,
                             runSpacing: 6,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text(
-                                '$flag ${data.claudeIp}',
-                                style: context.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                              Tooltip(
+                                message: '点击复制 Claude 出口 IP',
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: () {
+                                      unawaited(
+                                        Clipboard.setData(
+                                          ClipboardData(
+                                            text: validData.claudeIp,
+                                          ),
+                                        ),
+                                      );
+                                      globalState.showNotifier(
+                                        '已复制 Claude 出口 IP：${validData.claudeIp}',
+                                      );
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 2,
+                                      ),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 280,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Flexible(
+                                              child: EmojiText(
+                                                '$flag ${validData.claudeIp}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: context
+                                                    .textTheme
+                                                    .titleSmall
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontFeatures: const [
+                                                        FontFeature.tabularFigures(),
+                                                      ],
+                                                    ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Icon(
+                                              Icons.copy_rounded,
+                                              size: 12,
+                                              color: context
+                                                  .colorScheme
+                                                  .onSurfaceVariant
+                                                  .withValues(alpha: 0.72),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                              if (data.claudeColo.isNotEmpty)
+                              if (validData.claudeColo.isNotEmpty)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 7,
@@ -887,7 +1212,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    'CF ${data.claudeColo}',
+                                    'CF ${validData.claudeColo}',
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
@@ -897,7 +1222,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                                     ),
                                   ),
                                 ),
-                              if (data.ipTypeLabel.isNotEmpty)
+                              if (validData.ipTypeLabel.isNotEmpty)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 8,
@@ -915,7 +1240,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                                     ),
                                   ),
                                   child: Text(
-                                    data.ipTypeLabel,
+                                    validData.ipTypeLabel,
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
@@ -925,14 +1250,75 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                                     ),
                                   ),
                                 ),
+                              Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(999),
+                                  onTap: () {
+                                    CockpitBus.requestTrace(
+                                      validData.claudeIp,
+                                      ruleMode: false,
+                                    );
+                                    globalState.showNotifier(
+                                      '已将 Claude 出口 IP 发往下方路由追踪',
+                                    );
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: duiduiMintNeon.withValues(
+                                        alpha: isDark ? 0.14 : 0.12,
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? duiduiMintNeon.withValues(
+                                                alpha: 0.45,
+                                              )
+                                            : const Color(
+                                                0xFF0D9488,
+                                              ).withValues(alpha: 0.40),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.route_rounded,
+                                          size: 11.5,
+                                          color: isDark
+                                              ? duiduiMintGlow
+                                              : const Color(0xFF0F766E),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '追踪跃点 ↘',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: isDark
+                                                ? duiduiMintGlow
+                                                : const Color(0xFF0F766E),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 5),
                           Text(
                             [
-                              if (data.locationText.isNotEmpty)
-                                data.locationText,
-                              if (data.asnText.isNotEmpty) data.asnText,
+                              if (validData.locationText.isNotEmpty)
+                                validData.locationText,
+                              if (validData.asnText.isNotEmpty)
+                                validData.asnText,
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -949,13 +1335,13 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                               _buildLatencyPill(
                                 context,
                                 host: 'claude.ai',
-                                latencyMs: data.claudeLatencyMs,
+                                latencyMs: validData.claudeLatencyMs,
                                 isDark: isDark,
                               ),
                               _buildLatencyPill(
                                 context,
                                 host: 'anthropic.com',
-                                latencyMs: data.anthropicLatencyMs,
+                                latencyMs: validData.anthropicLatencyMs,
                                 isDark: isDark,
                               ),
                               if (splitDiff)
@@ -969,7 +1355,7 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    '分流独立出口 (CF: ${data.cfIp})',
+                                    '分流独立出口 (CF: ${validData.cfIp})',
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       color: isDark
@@ -989,31 +1375,31 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                               _buildRiskPill(
                                 context,
                                 label: 'VPN',
-                                flagged: data.isVpn,
+                                flagged: validData.isVpn,
                                 isDark: isDark,
                               ),
                               _buildRiskPill(
                                 context,
                                 label: '代理',
-                                flagged: data.isProxy,
+                                flagged: validData.isProxy,
                                 isDark: isDark,
                               ),
                               _buildRiskPill(
                                 context,
                                 label: 'Tor',
-                                flagged: data.isTor,
+                                flagged: validData.isTor,
                                 isDark: isDark,
                               ),
                               _buildRiskPill(
                                 context,
                                 label: '爬虫',
-                                flagged: data.isCrawler,
+                                flagged: validData.isCrawler,
                                 isDark: isDark,
                               ),
                               _buildRiskPill(
                                 context,
                                 label: '滥用',
-                                flagged: data.isAbuser,
+                                flagged: validData.isAbuser,
                                 isDark: isDark,
                               ),
                             ],
@@ -1025,9 +1411,9 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                         return Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(width: 248, child: scoreCard),
+                            Expanded(flex: 9, child: scoreCard),
                             const SizedBox(width: 16),
-                            Expanded(child: detailCol),
+                            Expanded(flex: 14, child: detailCol),
                           ],
                         );
                       }
@@ -1041,7 +1427,31 @@ class _ClaudeMonitorCardState extends State<ClaudeMonitorCard> {
                       );
                     },
                   ),
-                ],
+                ] else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '准备检测 Claude 出口 IP 与纯净度…',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.bodySmall?.copyWith(
+                              color: context.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),

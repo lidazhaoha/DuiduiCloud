@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:bett_box/common/common.dart';
@@ -27,7 +26,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   final GlobalKey<_DashboardStartSwitchState> _startSwitchKey = GlobalKey();
   final _isEditNotifier = ValueNotifier<bool>(false);
   final _menuOpenNotifier = ValueNotifier<bool>(false);
-  bool _classicGrid = false;
+  late bool _classicGrid = !globalState.cockpitActive;
 
   @override
   void initState() {
@@ -199,6 +198,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 onPressed: () {
                   setState(() {
                     _classicGrid = !_classicGrid;
+                    globalState.cockpitActive = !_classicGrid;
                     if (!_classicGrid) _isEditNotifier.value = false;
                   });
                 },
@@ -510,15 +510,17 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                           ),
                         ),
                         const SizedBox(width: 5),
-                        Text(
-                          '美少女怼怼 · $modeLabel · ${isRunning ? '运行中' : '待机中'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.textTheme.labelSmall?.copyWith(
-                            fontSize: 11,
-                            height: 1.1,
-                            color: context.colorScheme.onSurfaceVariant
-                                .withValues(alpha: 0.8),
+                        Flexible(
+                          child: Text(
+                            '美少女怼怼 · $modeLabel · ${isRunning ? '运行中' : '待机中'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.labelSmall?.copyWith(
+                              fontSize: 11,
+                              height: 1.1,
+                              color: context.colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.8),
+                            ),
                           ),
                         ),
                       ],
@@ -568,7 +570,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                     16,
                     16 + rise,
                     16,
-                    16 + bottomReserve,
+                    (isMobileView ? 16.0 : 32.0) + bottomReserve,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

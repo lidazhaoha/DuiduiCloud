@@ -83,8 +83,10 @@ class GlobalState {
   final Lock _scriptEvaluateLock = Lock();
   int _relayStamp = 0;
   bool isInit = false;
+  bool cockpitActive = true;
 
   bool get hasMediaUnlockWidget {
+    if (cockpitActive) return true;
     final widgets = system.isAndroid
         ? config.appSetting.mobileDashboardWidgets
         : config.appSetting.desktopDashboardWidgets;
@@ -93,6 +95,7 @@ class GlobalState {
   }
 
   bool get hasNetworkDetectionWidget {
+    if (cockpitActive) return true;
     final widgets = system.isAndroid
         ? config.appSetting.mobileDashboardWidgets
         : config.appSetting.desktopDashboardWidgets;
@@ -2010,6 +2013,7 @@ class MediaUnlockStateNotifier {
     final isStartup = _preIsStart != true;
     _preIsStart = true;
 
+    if (globalState.cockpitActive) return;
     if (!globalState.hasMediaUnlockWidget) return;
     if (!globalState.config.appSetting.mediaUnlockRefreshOnNodeChange) return;
 
@@ -2078,6 +2082,7 @@ class MediaUnlockStateNotifier {
   void checkOnForegroundResume() {
     final isRunning = globalState.appState.runTime != null;
     if (!isRunning) return;
+    if (globalState.cockpitActive) return;
     if (!globalState.hasMediaUnlockWidget) return;
     if (!globalState.config.appSetting.mediaUnlockRefreshOnNodeChange) return;
     if (state.value.isLoading || state.value.testingPlatforms.isNotEmpty) {
@@ -2106,6 +2111,7 @@ class MediaUnlockStateNotifier {
   void tryStartCheck() {
     final isRunning = globalState.appState.runTime != null;
     if (!isRunning) return;
+    if (globalState.cockpitActive) return;
     if (!globalState.hasMediaUnlockWidget) return;
     if (state.value.isLoading || state.value.testingPlatforms.isNotEmpty) {
       return;

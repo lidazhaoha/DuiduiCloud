@@ -14,14 +14,16 @@ import 'package:material_ui/material_ui.dart';
 
 import 'claude_monitor_card.dart';
 import 'dashboard_traceroute_card.dart';
+import 'duidui_unlock_card.dart';
 import 'profile_info.dart';
 import 'quick_options.dart';
 
-/// 怼怼云 2.0 极简暗夜极光驾驶舱：
+/// 怼怼云 2.0 极简暗夜极光驾驶舱（5 排全功能总装）：
 /// 第 1 排：全宽双极光网速大卡 + 底栏四项核心指标（总流量 / 活跃连接 / 出口 IP / 运行时长）
-/// 第 2 排：左「极速控制中心（分段模式 + 发光系统代理/TUN）」 + 右「怼怼云 · 订阅与节点秒切」
-/// 第 3 排：ip.net.coffee 同款「Claude AI 出口与纯净度监测」大卡
-/// 第 4 排：首页嵌入式「极光路由追踪（网络跃点 + 分流规则双模）」大卡
+/// 第 2 排：左「快捷控制（分段模式 + 系统代理/TUN + 极光快捷入口）」 + 右「订阅流量进度与节点秒切」
+/// 第 3 排：带品牌小图标的「AI & 流媒体解锁矩阵」大卡
+/// 第 4 排：ip.net.coffee 同款「Claude AI 出口与纯净度监测」大卡
+/// 第 5 排：首页嵌入式「极光路由追踪（网络跃点 + 分流规则双模）」大卡
 class DuiduiDashboardCockpit extends StatelessWidget {
   const DuiduiDashboardCockpit({super.key});
 
@@ -55,6 +57,8 @@ class DuiduiDashboardCockpit extends StatelessWidget {
                   _QuickNodeSwitchCard(),
                 ],
               ),
+            const SizedBox(height: 14),
+            const DuiduiUnlockCard(),
             const SizedBox(height: 14),
             const ClaudeMonitorCard(),
             const SizedBox(height: 14),
@@ -183,7 +187,7 @@ class _DuiduiHeroTrafficCardState
           ),
         ),
         const SizedBox(height: 3),
-        Text(
+        EmojiText(
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -208,16 +212,21 @@ class _DuiduiHeroTrafficCardState
 
   @override
   Widget build(BuildContext context) {
+    // 兜底：若用户在经典布局删过网络检测卡，在极光驾驶舱下切节点依然自动刷新出口 IP
+    ref.listen<int>(checkIpNumProvider, (prev, next) {
+      if (prev != null && prev != next && ref.read(runTimeProvider) != null) {
+        detectionState.startCheck();
+      }
+    });
+
     final isDark = context.colorScheme.brightness == Brightness.dark;
     final downAccent = isDark ? duiduiMintGlow : const Color(0xFF0D9488);
     final lineDown = isDark ? duiduiMintNeon : const Color(0xFF14B8A6);
-    final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.13)
-        : duiduiSakuraPink.withValues(alpha: 0.22);
 
     return CommonCard(
       radius: 24,
-      onPressed: () => BaseNavigator.push(context, const SpeedTestPage()),
+      onPressed: () =>
+          unawaited(BaseNavigator.push(context, const SpeedTestPage())),
       child: Stack(
         children: [
           Positioned.fill(
@@ -271,18 +280,8 @@ class _DuiduiHeroTrafficCardState
               ),
             ),
           ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: borderColor, width: 1),
-                ),
-              ),
-            ),
-          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+            padding: const EdgeInsets.fromLTRB(20, 15, 20, 14),
             child: ValueListenableBuilder<int>(
               valueListenable: dashboardRefreshManager.tick1s,
               builder: (_, _, _) {
@@ -324,47 +323,52 @@ class _DuiduiHeroTrafficCardState
                                 ],
                               ),
                               const SizedBox(height: 6),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
-                                children: [
-                                  Text(
-                                    last.down.showValue,
-                                    style: TextStyle(
-                                      fontSize: 38,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.0,
-                                      letterSpacing: -0.8,
-                                      color: downAccent,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                      shadows: isDark
-                                          ? [
-                                              Shadow(
-                                                color: duiduiMintNeon
-                                                    .withValues(alpha: 0.45),
-                                                blurRadius: 16,
-                                              ),
-                                            ]
-                                          : null,
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.baseline,
+                                  textBaseline: TextBaseline.alphabetic,
+                                  children: [
+                                    Text(
+                                      last.down.showValue,
+                                      style: TextStyle(
+                                        fontSize: 38,
+                                        fontWeight: FontWeight.w800,
+                                        height: 1.0,
+                                        letterSpacing: -0.8,
+                                        color: downAccent,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                        shadows: isDark
+                                            ? [
+                                                Shadow(
+                                                  color: duiduiMintNeon
+                                                      .withValues(alpha: 0.45),
+                                                  blurRadius: 16,
+                                                ),
+                                              ]
+                                            : null,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '${last.down.showUnit}/s',
-                                    style: context.textTheme.titleSmall
-                                        ?.copyWith(
-                                          color: isDark
-                                              ? Colors.white.withValues(
-                                                  alpha: 0.75,
-                                                )
-                                              : const Color(0xFF64748B),
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${last.down.showUnit}/s',
+                                      style: context.textTheme.titleSmall
+                                          ?.copyWith(
+                                            color: isDark
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.75,
+                                                  )
+                                                : const Color(0xFF64748B),
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -432,7 +436,7 @@ class _DuiduiHeroTrafficCardState
                     ),
                     const SizedBox(height: 10),
                     SizedBox(
-                      height: 82,
+                      height: 74,
                       child: AuroraDualLineChart(
                         downPoints: _downPoints(traffics),
                         upPoints: _upPoints(traffics),
@@ -457,9 +461,9 @@ class _DuiduiHeroTrafficCardState
                         final flag = cc.length == 2
                             ? '${utils.countryCodeToEmoji(cc)} '
                             : '';
-                        final ipText = ip != null
-                            ? '$flag${ip.ip}'
-                            : (det.isLoading ? '检测中…' : '点击刷新');
+                        final ipText = det.isLoading
+                            ? '检测中…'
+                            : (ip != null ? '$flag${ip.ip}' : '点击刷新');
                         return LayoutBuilder(
                           builder: (_, statsBox) {
                             final narrow = statsBox.maxWidth < 520;
@@ -475,6 +479,9 @@ class _DuiduiHeroTrafficCardState
                               label: '活跃连接',
                               value: '$_connections 条',
                               isDark: isDark,
+                              onTap: () => globalState.appController.toPage(
+                                PageLabel.connections,
+                              ),
                             );
                             final cellIp = _statCell(
                               context,
@@ -685,6 +692,61 @@ class _QuickControlCard extends ConsumerWidget {
     );
   }
 
+  Widget _shortcutPill(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required Color accent,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              color: isDark
+                  ? const Color(0x700A0F1E)
+                  : const Color(0xFFF8FAFC),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.09)
+                    : Colors.black.withValues(alpha: 0.06),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 13.5, color: accent),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.labelSmall?.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.86)
+                          : const Color(0xFF334155),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = context.colorScheme.brightness == Brightness.dark;
@@ -704,7 +766,6 @@ class _QuickControlCard extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
               children: [
@@ -776,7 +837,7 @@ class _QuickControlCard extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 11),
             Row(
               children: [
                 _toggleTile(
@@ -814,6 +875,42 @@ class _QuickControlCard extends ConsumerWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            // 极光快捷入口条：高频页面一键直达
+            Row(
+              children: [
+                _shortcutPill(
+                  context,
+                  label: '全部节点',
+                  icon: Icons.hub_outlined,
+                  accent: isDark ? duiduiMintNeon : const Color(0xFF0D9488),
+                  isDark: isDark,
+                  onTap: () =>
+                      globalState.appController.toPage(PageLabel.proxies),
+                ),
+                const SizedBox(width: 8),
+                _shortcutPill(
+                  context,
+                  label: '实时连接',
+                  icon: Icons.swap_horiz_rounded,
+                  accent: isDark ? duiduiSakuraPink : duiduiBerryPink,
+                  isDark: isDark,
+                  onTap: () =>
+                      globalState.appController.toPage(PageLabel.connections),
+                ),
+                const SizedBox(width: 8),
+                _shortcutPill(
+                  context,
+                  label: '实时日志',
+                  icon: Icons.terminal_outlined,
+                  accent: isDark
+                      ? const Color(0xFF67C2CF)
+                      : const Color(0xFF0284C7),
+                  isDark: isDark,
+                  onTap: () => globalState.appController.toPage(PageLabel.logs),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -839,12 +936,136 @@ class _QuickNodeSwitchCard extends ConsumerWidget {
     return null;
   }
 
+  String? _formatSubExpire(int expire) {
+    if (expire <= 0) return null;
+    final now = DateTime.now();
+    final expireMs = expire * 1000;
+    final expireDate = DateTime.fromMillisecondsSinceEpoch(expireMs);
+    if (expireMs < now.millisecondsSinceEpoch) {
+      return '已过期';
+    }
+    final days = expireDate.difference(now).inDays;
+    if (days <= 0) return '今日到期';
+    if (days <= 90) return '剩 $days 天';
+    return '${expireDate.show} 到期';
+  }
+
+  Widget _buildSubUsageBar(
+    BuildContext context,
+    SubscriptionInfo info,
+    bool isDark,
+  ) {
+    final used = info.upload + info.download;
+    final total = info.total;
+    final ratio = (used / total).clamp(0.0, 1.0);
+    final barRatio = used > 0 ? ratio.clamp(0.015, 1.0) : 0.0;
+    final usedText = TrafficValue(value: used).show;
+    final totalText = TrafficValue(value: total).show;
+    final expireText = _formatSubExpire(info.expire);
+    final isExpired =
+        info.expire > 0 &&
+        info.expire * 1000 < DateTime.now().millisecondsSinceEpoch;
+    final percentText = '${(ratio * 100).round()}%';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '已用 $usedText / $totalText',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.labelSmall?.copyWith(
+                  fontSize: 11,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.66)
+                      : const Color(0xFF475569),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (expireText != null) ...[
+              Text(
+                expireText,
+                style: context.textTheme.labelSmall?.copyWith(
+                  fontSize: 11,
+                  fontWeight: isExpired ? FontWeight.w600 : FontWeight.w500,
+                  color: isExpired
+                      ? duiduiSakuraPink
+                      : (isDark
+                            ? Colors.white.withValues(alpha: 0.56)
+                            : const Color(0xFF64748B)),
+                ),
+              ),
+              Text(
+                ' · ',
+                style: context.textTheme.labelSmall?.copyWith(
+                  fontSize: 11,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.35)
+                      : const Color(0xFF94A3B8),
+                ),
+              ),
+            ],
+            Text(
+              percentText,
+              style: context.textTheme.labelSmall?.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: isDark ? duiduiMintGlow : const Color(0xFF0D9488),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            height: 4.5,
+            alignment: Alignment.centerLeft,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.black.withValues(alpha: 0.06),
+            child: FractionallySizedBox(
+              widthFactor: barRatio,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  gradient: const LinearGradient(
+                    colors: [
+                      duiduiBerryPink,
+                      duiduiSakuraPink,
+                      Color(0xFF67C2CF),
+                      duiduiMintNeon,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = context.colorScheme.brightness == Brightness.dark;
     final profile = ref.watch(currentProfileProvider);
     final groups = ref.watch(groupsProvider);
-    final primaryGroup = _pickPrimaryGroup(groups);
+    final mainGroupName = ref.watch(currentMainGroupNameProvider);
+    final mainGroup = mainGroupName != null && mainGroupName.isNotEmpty
+        ? groups.getGroup(mainGroupName)
+        : null;
+    final primaryGroup = (mainGroup != null && mainGroup.all.isNotEmpty)
+        ? mainGroup
+        : _pickPrimaryGroup(groups);
     final selectedMap = ref.watch(selectedMapProvider);
     final selectedName = primaryGroup != null
         ? primaryGroup.getCurrentSelectedName(
@@ -852,15 +1073,33 @@ class _QuickNodeSwitchCard extends ConsumerWidget {
           )
         : '';
 
-    final visibleProxies = primaryGroup == null
+    final filteredProxies = primaryGroup == null
         ? const <Proxy>[]
         : primaryGroup.all
               .where((p) {
                 final u = p.name.toUpperCase();
                 return u != 'DIRECT' && u != 'REJECT' && u != 'REJECT-DROP';
               })
-              .take(8)
               .toList();
+    // 最多展示 8 枚节点胶囊；若当前选中节点在第 9 位及以后，则置顶到第 1 位展示
+    final List<Proxy> visibleProxies;
+    if (filteredProxies.length <= 8) {
+      visibleProxies = filteredProxies;
+    } else {
+      final selectedIndex = selectedName.isEmpty
+          ? -1
+          : filteredProxies.indexWhere((p) => p.name == selectedName);
+      if (selectedIndex >= 8) {
+        visibleProxies = [
+          filteredProxies[selectedIndex],
+          ...filteredProxies.take(7),
+        ];
+      } else {
+        visibleProxies = filteredProxies.take(8).toList();
+      }
+    }
+
+    final subInfo = profile?.subscriptionInfo;
 
     return CommonCard(
       radius: 22,
@@ -877,32 +1116,43 @@ class _QuickNodeSwitchCard extends ConsumerWidget {
                   color: isDark ? duiduiMintNeon : const Color(0xFF0D9488),
                 ),
                 const SizedBox(width: 8),
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => showProfileSwitchSheet(context),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          (profile?.label?.isNotEmpty == true)
-                              ? profile!.label!
-                              : (profile?.id ?? '选择配置'),
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => showProfileSwitchSheet(context),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
                         ),
-                        const SizedBox(width: 2),
-                        const Icon(Icons.keyboard_arrow_down_rounded, size: 17),
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                (profile?.label?.isNotEmpty == true)
+                                    ? profile!.label!
+                                    : (profile?.id ?? '选择配置'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 17,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                const Spacer(),
                 if (primaryGroup != null)
                   IconButton(
                     tooltip: '测速当前节点组',
@@ -939,7 +1189,12 @@ class _QuickNodeSwitchCard extends ConsumerWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 10),
+            if (subInfo != null && subInfo.total > 0) ...[
+              const SizedBox(height: 8),
+              _buildSubUsageBar(context, subInfo, isDark),
+              const SizedBox(height: 10),
+            ] else
+              const SizedBox(height: 10),
             if (primaryGroup == null || visibleProxies.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 20),
@@ -1027,17 +1282,21 @@ class _QuickNodeChip extends ConsumerWidget {
     final delayColor = delay == null || delay <= 0
         ? context.colorScheme.onSurfaceVariant
         : (delay < 150
-              ? duiduiMintNeon
+              ? (isDark ? duiduiMintNeon : const Color(0xFF0D9488))
               : (delay < 350
-                    ? const Color(0xFF67C2CF)
-                    : const Color(0xFFFBBF24)));
+                    ? (isDark
+                          ? const Color(0xFF67C2CF)
+                          : const Color(0xFF0284C7))
+                    : (isDark
+                          ? const Color(0xFFFBBF24)
+                          : const Color(0xFFD97706))));
 
     return InkWell(
       borderRadius: BorderRadius.circular(11),
       onTap: () {
         final ctrl = globalState.appController;
         ctrl.updateCurrentSelectedMap(groupName, proxy.name);
-        unawaited(ctrl.changeProxy(groupName: groupName, proxyName: proxy.name));
+        ctrl.changeProxyDebounce(groupName, proxy.name);
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
