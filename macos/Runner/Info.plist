@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>怼怼云</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconFile</key>
@@ -31,6 +33,7 @@
 				<string>clashmeta</string>
 				<string>flclash</string>
 				<string>bettbox</string>
+				<string>duiduicloud</string>
 			</array>
 		</dict>
 	</array>

@@ -50,7 +50,10 @@ const defaultNetworkProps = NetworkProps();
 const defaultProxiesStyle = ProxiesStyle();
 const defaultWindowProps = WindowProps();
 const defaultAccessControl = AccessControl();
-final defaultThemeProps = ThemeProps(usePhosphorIcons: system.isAndroid);
+final defaultThemeProps = ThemeProps(
+  primaryColor: defaultPrimaryColor,
+  usePhosphorIcons: system.isAndroid,
+);
 
 const List<DashboardWidget> defaultDashboardWidgets = [
   DashboardWidget.networkSpeed,

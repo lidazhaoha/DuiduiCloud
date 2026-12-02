@@ -15,7 +15,7 @@ const tunDeviceName = AppIdentity.tunDeviceName;
 const browserUa =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
 const packageName = AppIdentity.packageId;
-final unixSocketPath = '/tmp/BettboxSocket_${Random().nextInt(10000)}.sock';
+final unixSocketPath = '/tmp/DuiduiCloudSocket_${Random().nextInt(10000)}.sock';
 const maxTextScale = 1.2;
 const minTextScale = 0.8;
 final baseInfoEdgeInsets = EdgeInsets.symmetric(
@@ -50,7 +50,10 @@ const lastManagedScriptVersionKey = 'last_managed_script_version';
 const scriptCacheVersion = 1;
 const restartAutoStartKey = 'restart_auto_start';
 const double dialogCommonWidth = 300;
-const repository = 'appshubcc/Bettbox';
+const repository = String.fromEnvironment(
+  'APP_REPOSITORY',
+  defaultValue: 'lidazhaoha/DuiduiCloud',
+);
 const ipInfoToken = String.fromEnvironment('IPINFO_TOKEN', defaultValue: '');
 const defaultExternalControllerPort = 9090;
 const maxMobileWidth = 600;
@@ -130,29 +133,30 @@ const proxiesListStoreKey = PageStorageKey<String>('proxies_list');
 const toolsStoreKey = PageStorageKey<String>('tools');
 const profilesStoreKey = PageStorageKey<String>('profiles');
 
-const defaultPrimaryColor = 0xFF00897B;
+// 怼怼云专属配色：樱花莓果粉 × 薄荷碧波青（源自测速机器人与节点连接中心）
+const defaultPrimaryColor = 0xFFFF5C8A;
 
 const maxLength = 1024;
 const maxLogLength = 1024;
 
 const defaultPrimaryColors = [
-  0xFF1E293B,
-  0xFF1976D2,
-  defaultPrimaryColor,
-  0xFFE91E63,
-  0xFF7B1FA2,
-  0xFFD97706,
-  0xFF4F46E5,
-  0xFF008FB6,
-  0xFF388E3C,
-  0xFF827717,
-  0xFF795548,
+  defaultPrimaryColor, // 樱花莓果粉（怼怼云默认主色）
+  0xFFFF477E, // 极速玫红（测速峰值色）
+  0xFF14B8A6, // 薄荷碧青（美少女耳机 / SS 协议色）
+  0xFF67C2CF, // 延迟天青（测速延迟主色）
+  0xFF3B82F6, // 协议冰蓝（VLESS 协议色）
+  0xFF8B5CF6, // 轻奢紫罗兰（AnyTLS 协议色）
+  0xFF10B981, // 翡翠青绿（Trojan 协议色）
+  0xFFF59E0B, // 暖阳琥珀（Hy2 协议色）
+  0xFF1E293B, // 静谧石板灰
+  0xFF00897B, // 经典深青
+  0xFF795548, // 暖意焦糖咖
 ];
 
 const legacyPrimaryColors = [
   0xFF1E293B,
   0xFF1976D2,
-  defaultPrimaryColor,
+  0xFF00897B,
   0xFFE91E63,
   0xFF7B1FA2,
   0xFFD97706,

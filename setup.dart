@@ -98,7 +98,7 @@ class Build {
     BuildItem(target: Target.android, arch: Arch.amd64, archName: 'x86_64'),
   ];
 
-  static String get appName => 'Bettbox';
+  static String get appName => 'DuiduiCloud';
 
   static String get coreName => '${identityName}Core';
 
@@ -727,6 +727,11 @@ class BuildCommand extends Command<void> {
         ? ' --build-dart-define=IPINFO_TOKEN=$ipinfoToken'
         : '';
 
+    final appRepository = Platform.environment['APP_REPOSITORY'] ?? '';
+    final repoArg = appRepository.isNotEmpty
+        ? ' --build-dart-define=APP_REPOSITORY=$appRepository'
+        : '';
+
     final appDevArg = Build.isDev ? ' --build-dart-define=APP_DEV=true' : '';
     final appStandardArg = standard
         ? ' --build-dart-define=APP_STANDARD=true'
@@ -737,7 +742,7 @@ class BuildCommand extends Command<void> {
       name: name,
       environment: environment,
       Build.getExecutable(
-        'flutter_distributor package --skip-clean --platform ${target.name} --targets $targets --flutter-build-args=verbose$args$sentryArg$suffixArg$ipinfoArg --build-dart-define=APP_ENV=$env$appDevArg$appStandardArg',
+        'flutter_distributor package --skip-clean --platform ${target.name} --targets $targets --flutter-build-args=verbose$args$sentryArg$suffixArg$ipinfoArg$repoArg --build-dart-define=APP_ENV=$env$appDevArg$appStandardArg',
       ),
     );
   }

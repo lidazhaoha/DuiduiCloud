@@ -235,7 +235,7 @@ class System {
       if (result.exitCode != 0) {
         globalState.showNotifier(
           !quarantineCleared
-              ? 'Failed to authorize BettboxCore. Try: xattr -dr com.apple.quarantine /Applications/Bettbox.app'
+              ? 'Failed to authorize ${AppIdentity.coreExecutableName}. Try: xattr -dr com.apple.quarantine /Applications/${AppIdentity.productName}.app'
               : appLocalizations.tunEnableRequireAdmin,
         );
         return AuthorizeCode.error;

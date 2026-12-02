@@ -345,7 +345,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           (widget: item, size: resolveDashboardSize(item, sizes)),
     ];
 
-    final title = customTitle ?? appLocalizations.dashboard;
+    final title = customTitle ?? appName;
     return LayoutBuilder(
       builder: (context, page) => _buildScaffold(
         title: title,
@@ -370,14 +370,32 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     required double spacing,
     required List<DashboardTile> children,
   }) {
+    final badgeBg = isDark
+        ? const Color(0x2EFF5C8A)
+        : const Color(0xFFFFF0F5);
+    final badgeBorder = isDark
+        ? const Color(0x66FF85A1)
+        : const Color(0xFFFFC2D4);
+    final badgeTextColor = isDark
+        ? const Color(0xFFFF85A1)
+        : const Color(0xFFFF477E);
     return CommonScaffold(
       title: title,
       titleWidget: Padding(
         padding: EdgeInsets.only(left: inset),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            ClipOval(
+              child: Image.asset(
+                'assets/images/icon.png',
+                width: 28,
+                height: 28,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(width: 8),
             Flexible(
               child: EmojiText(
                 title,
@@ -385,6 +403,26 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            if (!isMobileView && title == appName) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: badgeBorder, width: 1),
+                ),
+                child: Text(
+                  '节点连接中心',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: badgeTextColor,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ],
             if (globalState.isPre) const _PreviewMark(),
             const _UpdateMark(),
           ],
@@ -433,6 +471,22 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // 怼怼云专属粉青轻奢装饰线（呼应节点连接中心卡片视觉）
+                      Container(
+                        height: 2.5,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0xFFFF477E),
+                              Color(0xFFFF85A1),
+                              Color(0xFF67C2CF),
+                              Color(0xFF14B8A6),
+                            ],
+                          ),
+                        ),
+                      ),
                       _buildIsEdit(
                         (isEdit) => isEdit
                             ? SystemBackBlock(
@@ -664,7 +718,7 @@ class _DashboardTitleDialogState extends State<_DashboardTitleDialog> {
             showCursor: tv.showCursor,
             controller: _controller,
             decoration: InputDecoration(
-              hintText: 'Have fun with Bettbox',
+              hintText: '美少女怼怼 · 节点连接中心',
               errorText: _errorText,
               border: const OutlineInputBorder(),
             ),
