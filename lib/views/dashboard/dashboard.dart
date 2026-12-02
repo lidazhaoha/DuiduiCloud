@@ -27,6 +27,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   final GlobalKey<_DashboardStartSwitchState> _startSwitchKey = GlobalKey();
   final _isEditNotifier = ValueNotifier<bool>(false);
   final _menuOpenNotifier = ValueNotifier<bool>(false);
+  bool _classicGrid = false;
 
   @override
   void initState() {
@@ -191,10 +192,23 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
           popup: CommonPopupMenu(
             items: [
               PopupMenuItemData(
-                icon: Icons.edit,
-                label: appLocalizations.edit,
-                onPressed: _handleUpdateIsEdit,
+                icon: _classicGrid
+                    ? Icons.auto_awesome_rounded
+                    : Icons.grid_view_rounded,
+                label: _classicGrid ? '切换极光驾驶舱' : '切换经典方块视图',
+                onPressed: () {
+                  setState(() {
+                    _classicGrid = !_classicGrid;
+                    if (!_classicGrid) _isEditNotifier.value = false;
+                  });
+                },
               ),
+              if (_classicGrid)
+                PopupMenuItemData(
+                  icon: Icons.edit,
+                  label: appLocalizations.edit,
+                  onPressed: _handleUpdateIsEdit,
+                ),
               PopupMenuItemData(
                 icon: isDark ? Icons.dark_mode : Icons.light_mode,
                 label: isDark ? appLocalizations.dark : appLocalizations.light,
@@ -585,47 +599,51 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                               : null,
                         ),
                       ),
-                      _buildIsEdit(
-                        (isEdit) => isEdit
-                            ? SystemBackBlock(
-                                child: CommonPopScope(
-                                  onPop: () {
-                                    _handleUpdateIsEdit();
-                                    return false;
-                                  },
-                                  child: const SizedBox.shrink(),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      _buildIsEdit(
-                        (isEdit) => EditableGrid<DashboardTile>(
-                          key: const ValueKey('dashboard-grid'),
-                          items: children,
-                          editing: isEdit,
-                          crossAxisCount: columns,
-                          crossAxisSpacing: spacing,
-                          mainAxisSpacing: spacing,
-                          keyOf: (tile) => tile.widget.family,
-                          crossAxisCellCountOf: (tile) => tile.size.cross * 4,
-                          itemBuilder: (_, tile) => buildDashboardTile(tile),
-                          canResize: (tile) => tile.widget.resizable,
-                          onResize: _resizeWidget,
-                          canDelete: (tile) =>
-                              tile.widget.widget.isDeletable ||
-                              (showStartSwitch &&
-                                  tile.widget.family ==
-                                      DashboardWidget.startButton),
-                          onDelete: _deleteWidget,
-                          onMove: _moveWidget,
-                          overlayWrapper: (child) => DashboardWidgetMetrics(
-                            unitHeight: unitHeight,
-                            spacing: spacing,
-                            columns: columns,
-                            child: child,
+                      if (!_classicGrid)
+                        const DuiduiDashboardCockpit()
+                      else ...[
+                        _buildIsEdit(
+                          (isEdit) => isEdit
+                              ? SystemBackBlock(
+                                  child: CommonPopScope(
+                                    onPop: () {
+                                      _handleUpdateIsEdit();
+                                      return false;
+                                    },
+                                    child: const SizedBox.shrink(),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        _buildIsEdit(
+                          (isEdit) => EditableGrid<DashboardTile>(
+                            key: const ValueKey('dashboard-grid'),
+                            items: children,
+                            editing: isEdit,
+                            crossAxisCount: columns,
+                            crossAxisSpacing: spacing,
+                            mainAxisSpacing: spacing,
+                            keyOf: (tile) => tile.widget.family,
+                            crossAxisCellCountOf: (tile) => tile.size.cross * 4,
+                            itemBuilder: (_, tile) => buildDashboardTile(tile),
+                            canResize: (tile) => tile.widget.resizable,
+                            onResize: _resizeWidget,
+                            canDelete: (tile) =>
+                                tile.widget.widget.isDeletable ||
+                                (showStartSwitch &&
+                                    tile.widget.family ==
+                                        DashboardWidget.startButton),
+                            onDelete: _deleteWidget,
+                            onMove: _moveWidget,
+                            overlayWrapper: (child) => DashboardWidgetMetrics(
+                              unitHeight: unitHeight,
+                              spacing: spacing,
+                              columns: columns,
+                              child: child,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
