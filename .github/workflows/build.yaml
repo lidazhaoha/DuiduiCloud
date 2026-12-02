@@ -18,12 +18,8 @@ on:
         default: ''
 
 env:
-  IS_STABLE: ${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && !contains(inputs.release_tag, '-')) }}
-  IS_PRERELEASE: ${{ contains(github.ref_name, 'pre') || contains(inputs.release_tag, 'pre') }}
-  SHOULD_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') }}
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   SENTRY_BACKEND: none
-  IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN || vars.IPINFO_TOKEN }}
 
 jobs:
   build-macos:
@@ -80,10 +76,22 @@ jobs:
         env:
           APP_REPOSITORY: ${{ github.repository }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN || vars.IPINFO_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
-          dart setup.dart macos --arch arm64 ${{ env.IS_STABLE == 'true' && '--env stable' || '' }}
+          ENV_FLAG=""
+          TAG_VAL="$REF_NAME"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_RELEASE_TAG" ]; then
+            TAG_VAL="$INPUT_RELEASE_TAG"
+          fi
+          if [[ "$TAG_VAL" == v* ]] && [[ "$TAG_VAL" != *-* ]]; then
+            ENV_FLAG="--env stable"
+          fi
+          dart setup.dart macos --arch arm64 $ENV_FLAG
           ls -lh ./dist/
 
       - name: Upload DMG Artifact
@@ -149,10 +157,22 @@ jobs:
         env:
           APP_REPOSITORY: ${{ github.repository }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN || vars.IPINFO_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
-          dart setup.dart macos --arch arm64 --standard ${{ env.IS_STABLE == 'true' && '--env stable' || '' }}
+          ENV_FLAG=""
+          TAG_VAL="$REF_NAME"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_RELEASE_TAG" ]; then
+            TAG_VAL="$INPUT_RELEASE_TAG"
+          fi
+          if [[ "$TAG_VAL" == v* ]] && [[ "$TAG_VAL" != *-* ]]; then
+            ENV_FLAG="--env stable"
+          fi
+          dart setup.dart macos --arch arm64 --standard $ENV_FLAG
           ls -lh ./dist/
 
       - name: Upload DMG Artifact (Standard)
@@ -169,7 +189,7 @@ jobs:
       contents: write
       actions: read
     needs: [ build-macos, build-macos-standard ]
-    if: ${{ always() && env.SHOULD_RELEASE == 'true' && needs.build-macos.result == 'success' && (needs.build-macos-standard.result == 'success' || needs.build-macos-standard.result == 'skipped') }}
+    if: ${{ always() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')) && needs.build-macos.result == 'success' && (needs.build-macos-standard.result == 'success' || needs.build-macos-standard.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -188,20 +208,29 @@ jobs:
       - name: Generate Checksums & Release Notes
         id: meta
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           cd dist
           find . -maxdepth 1 -type f -name 'DuiduiCloud-*.dmg' -printf '%f\n' | sort | xargs -d '\n' sha256sum > sha256sums.txt
           cat sha256sums.txt
           cd ..
 
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
-            TAG_NAME="${{ inputs.release_tag }}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_RELEASE_TAG" ]; then
+            TAG_NAME="$INPUT_RELEASE_TAG"
           else
-            TAG_NAME="${{ github.ref_name }}"
+            TAG_NAME="$REF_NAME"
           fi
           VERSION="${TAG_NAME#v}"
+          IS_PRE="false"
+          if [[ "$TAG_NAME" == *pre* ]]; then
+            IS_PRE="true"
+          fi
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
 
           sed -e "s|__REPO__|${{ github.repository }}|g" \
               -e "s|__TAG__|${TAG_NAME}|g" \
@@ -215,4 +244,4 @@ jobs:
           name: 怼怼云 ${{ steps.meta.outputs.tag_name }}
           files: ./dist/*
           body_path: './release.md'
-          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
