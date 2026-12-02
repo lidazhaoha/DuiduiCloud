@@ -1792,6 +1792,14 @@ class AppController {
     globalState.isExiting = true;
 
     try {
+      // 优先清理系统代理，防止后续保存配置或关闭托盘异常导致代理端口残留
+      if (proxy != null) {
+        try {
+          await proxy!.stopProxy().timeout(const Duration(seconds: 4));
+        } catch (e) {
+          commonPrint.warn('Stop system proxy failed: $e', module: 'System');
+        }
+      }
       if (system.isDesktop) {
         try {
           await trayManager.destroy();
@@ -1806,9 +1814,6 @@ class AppController {
         await prefs?.setBool('is_tun_running', false);
       }
       await savePreferences();
-      if (proxy != null) {
-        await proxy!.stopProxy();
-      }
       await clashCore.shutdown();
       if (clashService != null) {
         await clashService!.destroy();

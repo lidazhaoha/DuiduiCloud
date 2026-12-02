@@ -46,7 +46,45 @@ Future<void> main(List<String> args) async {
     loadBundledRouteIcons(),
   ]);
 
+  _registerSignalHandlers();
   await _runApp();
+}
+
+final List<StreamSubscription<ProcessSignal>> _signalSubscriptions = [];
+
+void _registerSignalHandlers() {
+  if (!Platform.isMacOS && !Platform.isLinux) return;
+  void onSignal(ProcessSignal signal) {
+    final subs = List<StreamSubscription<ProcessSignal>>.of(
+      _signalSubscriptions,
+    );
+    _signalSubscriptions.clear();
+    for (final sub in subs) {
+      unawaited(sub.cancel());
+    }
+    unawaited(_handleTerminationSignal());
+  }
+
+  try {
+    _signalSubscriptions.add(ProcessSignal.sigterm.watch().listen(onSignal));
+    _signalSubscriptions.add(ProcessSignal.sigint.watch().listen(onSignal));
+  } catch (e) {
+    commonPrint.warn('Register signal handlers failed: $e', module: 'System');
+  }
+}
+
+Future<void> _handleTerminationSignal() async {
+  try {
+    if (globalState.isInit) {
+      await globalState.appController.handleExit();
+      return;
+    }
+    await proxy?.stopProxy().timeout(const Duration(seconds: 4));
+  } catch (e) {
+    commonPrint.warn('Signal cleanup failed: $e', module: 'System');
+  } finally {
+    exit(0);
+  }
 }
 
 Future<void> _sendControlCommand(String command) async {

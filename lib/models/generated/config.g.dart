@@ -452,7 +452,7 @@ const _$TrayClickBehaviorEnumMap = {
 
 _NetworkProps _$NetworkPropsFromJson(Map<String, dynamic> json) =>
     _NetworkProps(
-      systemProxy: json['systemProxy'] as bool? ?? true,
+      systemProxy: json['systemProxy'] as bool? ?? false,
       bypassDomain: json['bypassDomain'] == null
           ? defaultBypassDomain
           : bypassDomainSafeFromJson(json['bypassDomain'] as List?),

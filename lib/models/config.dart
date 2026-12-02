@@ -21,6 +21,7 @@ const _restoredBypassDomain = [
 const defaultBypassDomain = [
   ..._restoredBypassDomain,
   'localhost',
+  '127.0.0.1',
   '127.*',
   '[::1]',
   '*.local',
@@ -42,6 +43,10 @@ const defaultBypassDomain = [
   '172.30.*',
   '172.31.*',
   '192.168.*',
+  'captive.apple.com',
+  'ocsp.apple.com',
+  'ocsp2.apple.com',
+  'valid.apple.com',
 ];
 
 const defaultAppSettingProps = AppSettingProps();
@@ -390,7 +395,7 @@ int concurrencyLimitFromJson(Object? value) {
 @freezed
 abstract class NetworkProps with _$NetworkProps {
   const factory NetworkProps({
-    @Default(true) bool systemProxy,
+    @Default(false) bool systemProxy,
     @Default(defaultBypassDomain)
     @JsonKey(fromJson: bypassDomainSafeFromJson)
     List<String> bypassDomain,
