@@ -105,7 +105,9 @@ extension ProxyNodeExt on ProxyNode {
       'proxy': this.proxy,
       'dialer': isLanding ? binding.front ?? '' : '',
       'groups': all
-          ? [managedDefaultGroup, managedManualGroup]
+          ? const [managedDefaultGroup]
+          : managed
+          ? migrateManagedGroupNames(binding.groups)
           : binding.groups,
       if (all) 'beside': managedDefaultGroup,
       if (all && !isLanding) 'regions': true,

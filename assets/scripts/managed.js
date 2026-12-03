@@ -509,6 +509,54 @@ function buildDnsConfig(enabled) {
 /**
  * 主入口：生成 1:1 妙妙屋 / 白名单怼怼好宝贝扁平直达 Mihomo 配置
  */
+function isIpLiteral(value) {
+  const v = String(value).replace(/^\[|\]$/g, '');
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(v) || (v.includes(':') && /^[0-9a-f:.]+$/i.test(v));
+}
+
+/**
+ * 判断 hosts 键（精确 / +. / . / * 通配）是否命中给定的节点服务器域名集合（忽略大小写）。
+ */
+function hostPatternMatchesAny(rawPattern, domains) {
+  const pattern = String(rawPattern).trim().toLowerCase();
+  if (!pattern) return false;
+  if (pattern.startsWith('+.')) {
+    const suffix = pattern.slice(2);
+    return domains.some((d) => d === suffix || d.endsWith(`.${suffix}`));
+  }
+  if (pattern.startsWith('.')) {
+    const suffix = pattern.slice(1);
+    return domains.some((d) => d !== suffix && d.endsWith(`.${suffix}`));
+  }
+  if (!pattern.includes('*')) return domains.includes(pattern);
+  const patternParts = pattern.split('.');
+  return domains.some((d) => {
+    const parts = d.split('.');
+    return parts.length === patternParts.length && patternParts.every((p, i) => p === '*' || p === parts[i]);
+  });
+}
+
+/**
+ * 从订阅 hosts 中只挑出指向节点服务器域名的条目，其余条目一律丢弃。
+ */
+function pickProxyServerHosts(rawHosts, proxies) {
+  if (!rawHosts || typeof rawHosts !== 'object' || Array.isArray(rawHosts)) return {};
+  const serverDomains = dedupe(
+    (Array.isArray(proxies) ? proxies : [])
+      .map((p) => (p && typeof p.server === 'string' ? p.server.trim().toLowerCase() : ''))
+      .filter((server) => server.length > 0 && !isIpLiteral(server)),
+  );
+  if (serverDomains.length === 0) return {};
+  const picked = {};
+  for (const [pattern, value] of Object.entries(rawHosts)) {
+    const hasValue = (typeof value === 'string' && value.length > 0) || (Array.isArray(value) && value.length > 0);
+    if (hasValue && hostPatternMatchesAny(pattern, serverDomains)) {
+      picked[pattern] = value;
+    }
+  }
+  return picked;
+}
+
 function main(config) {
   const enabled = { ...ruleOptionsEnable };
   const proxies = prepareProxies(config, enabled);
@@ -1077,9 +1125,10 @@ function main(config) {
     }
   }
 
-  const existingHosts = config.hosts && typeof config.hosts === 'object' ? config.hosts : {};
+  // 订阅自带的 hosts 只保留指向「节点服务器域名」的条目（与上游 Bettbox 行为一致），
+  // 防止订阅借 hosts 把 github.com、anthropic.com 等任意域名劫持到自己的 IP。
   const hosts = {
-    ...existingHosts,
+    ...pickProxyServerHosts(config.hosts, proxies),
     'services.googleapis.cn': 'services.googleapis.com',
     'dns.alidns.com': ['223.5.5.5', '223.6.6.6', '2400:3200::1', '2400:3200:baba::1'],
     'doh.pub': ['120.53.53.53', '1.12.12.12', '2402:4e00:1::', '2402:4e00::'],
