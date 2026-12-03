@@ -30,6 +30,10 @@ import 'package:flutter_svg/svg.dart';
 const Duration _kMinLoadingDuration = Duration(seconds: 1);
 
 const _optionIcons = {
+  '基础广告与劫持拦截': Icons.block,
+  'WebRTC 防泄漏与 YouTube 禁 QUIC': Icons.security_outlined,
+  'AI 加密 DoH 隔离': Icons.dns_outlined,
+  '过滤广告与到期提示节点': Icons.filter_alt_outlined,
   '极简国内外分流模式': Icons.looks_one_outlined,
   '生成地区自动选择组': Icons.auto_mode,
   '隐藏地区手动选择组': Icons.visibility_off,

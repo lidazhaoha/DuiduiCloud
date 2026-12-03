@@ -1,149 +1,87 @@
 /**
  * 怼怼云专属白名单托管脚本 (DuiduiCloud Whitelist Managed Script)
- * 基于「白名单怼怼好宝贝」防风控分流与独立 DoH 隔离架构深度定制
+ * 1:1 对齐妙妙屋 Clash 白名单订阅配置与「白名单怼怼好宝贝」防风控架构
  *
- * 原覆写框架参考：@AIsouler https://github.com/AIsouler/MyClash
- * 分流图标集：@aaANDkk https://github.com/aaANDkk/Qure_Style_SVG
- * 离线与远程规则集：@appshubcc https://github.com/appshubcc/bett-rules
+ * 特点：
+ * - 纯手动 select 扁平直达 24 个策略组（不生成任何地区过滤子组、不生成自动测速组、不套娃默认代理/直连组）
+ * - 每个业务组直接平铺订阅里的全部节点，保留原节点名称与顺序，同时支持智能清洗广告/到期信息节点
+ * - 完整保留妙妙屋白名单规则集（blackmatrix7 via jsDelivr + skk + Loyalsoldier）与全部防风控细节
+ * - 内置 AI 加密 DoH 隔离（respect-rules: true + 8.8.8.8→Claude / 1.1.1.1→ChatGPT / 1.0.0.1→Apple AI；cable.auth.com 保持国内直连）
+ * - 完整兼容 DuiduiCloud 托管模式 ⚙️ 开关面板、拖拽排序与自定义分流
  */
+
+const iconBaseUrl = 'https://cdn.jsdelivr.net/gh/appshubcc/Qure_Style_SVG@main/icon/svg/';
+const bm7Base = 'https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule/Clash/';
+const skkBase = 'https://ruleset.skk.moe/Clash/';
+const loyalBase = 'https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/';
+const ruleSetBaseUrl = 'https://cdn.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/';
 
 const Compatible_With_Bettbox = { ruleOptionsEnable: true };
 
 const ruleOptionsEnable = {
-  '手动选择': true,
-  '自动选择': false,
-
-  // 核心 AI 与高敏防风控独立分组
+  // 22 个业务分流策略组（均可在托管选项齿轮中单独开关；「节点」与「漏网之鱼」常驻）
   'Claude': true,
   'ChatGPT': true,
-  'Gemini': true,
+  'Gemini & Agent': true,
   'Apple AI': true,
-  'PayPal': true,
-  'Bybit': true,
-
-  // 海外高频平台与流媒体
+  'Apple': true,
   'Google': true,
   'GitHub': true,
   'Telegram': true,
   'Twitter': true,
   'Meta': true,
   'TikTok': true,
+  'PayPal': true,
+  'Bybit': true,
   'YouTube': true,
   '国外流媒体': true,
-
-  // 国内可切地区生态、游戏与苹果日常（默认直连，按需一键切区）
+  '电影': true,
   '哔哩哔哩': true,
   '小红书': true,
   '抖音': true,
   '游戏': true,
-  'Apple': true,
-  'Speedtest': true,
+  'speedtest': true,
+  '下载选项': true,
 
-  // 可选扩展分组（按需在托管选项齿轮中开启）
-  'FCM': false,
-  'Microsoft': false,
-  'Crypto': false,
-  'AdBlock': true,
-
-  // 全局行为开关（与托管选项面板保持 100% 兼容）
-  '极简国内外分流模式': false,
-  '生成地区自动选择组': false,
-  '隐藏地区手动选择组': false,
-  '分流组添加所有节点': false,
-  '生成高低倍率组': false,
-  '过滤低倍率节点': false,
-  '过滤高倍率节点': false,
-  '过滤非地区节点': true,
-  '禁用内核QUIC流量': false,
-  '优先连接IPv6节点': false,
+  // 全局行为开关
+  '基础广告与劫持拦截': true,
+  'WebRTC 防泄漏与 YouTube 禁 QUIC': true,
+  'AI 加密 DoH 隔离': true,
+  '过滤广告与到期提示节点': true,
 };
 
-const iconBaseUrl = 'https://cdn.jsdelivr.net/gh/appshubcc/Qure_Style_SVG@main/icon/svg/';
-const ruleSetBaseUrl = 'https://cdn.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/';
-const directTestUrl = 'http://dns.alidns.com';
-
-const ruleProviderCommonDomain = {
-  type: 'http',
-  format: 'mrs',
-  interval: 86400,
-  behavior: 'domain',
-};
-
-const ruleProviderCommonIpcidr = {
-  type: 'http',
-  format: 'mrs',
-  interval: 86400,
-  behavior: 'ipcidr',
-};
-
-function domainProvider(tag, fileName = tag) {
-  return {
-    ...ruleProviderCommonDomain,
-    url: `${ruleSetBaseUrl}geosite/${tag}.mrs`,
-    path: `./ruleset/${fileName}.mrs`,
-    'path-in-bundle': `geo/geosite/${tag}.mrs`,
-  };
-}
-
-function ipProvider(tag, fileName = `${tag}_ip`) {
-  return {
-    ...ruleProviderCommonIpcidr,
-    url: `${ruleSetBaseUrl}geoip/${tag}.mrs`,
-    path: `./ruleset/${fileName}.mrs`,
-    'path-in-bundle': `geo/geoip/${tag}.mrs`,
-  };
-}
-
-// 1. 置顶本机直连、系统证书验签、扫码通行密钥与遥测拦截
-const prefixRules = [
-  'RULE-SET,private,DIRECT',
-  'RULE-SET,private_ip,DIRECT,no-resolve',
-  'PROCESS-PATH-REGEX,^/Applications/UURemote\\.app/,DIRECT',
-  'PROCESS-NAME,UURemote,DIRECT',
-  'PROCESS-PATH-REGEX,^/Applications/APTV\\.app/,DIRECT',
-  'PROCESS-NAME,APTV,DIRECT',
-
-  // macOS 系统证书验签与公证直连（避免打开 App 卡顿）
-  'PROCESS-NAME,trustd,DIRECT',
-  'PROCESS-NAME,syspolicyd,DIRECT',
-  'DOMAIN,ocsp.apple.com,DIRECT',
-  'DOMAIN,ocsp2.apple.com,DIRECT',
-  'DOMAIN,valid.apple.com,DIRECT',
-  'DOMAIN,crl.apple.com,DIRECT',
-  'DOMAIN,certs.apple.com,DIRECT',
-  'DOMAIN,suconfig.apple.com,DIRECT',
-
-  // 扫码通行密钥 (Passkey / WebAuthn caBLE)：苹果通道必须直连，谷歌通道强制 TCP 走代理
-  'DOMAIN-SUFFIX,cable.auth.com,DIRECT',
-  'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,ua5v.com)),REJECT',
-  'DOMAIN-SUFFIX,ua5v.com,默认代理',
-
-  // 拦截 Antigravity / Gemini 桌面端与 CLI 向 play.googleapis.com 异常上报遥测日志
-  'AND,((DOMAIN,play.googleapis.com),(OR,((PROCESS-PATH-REGEX,^/Applications/Antigravity\\.app/),(PROCESS-PATH-REGEX,^/Applications/Gemini\\.app/),(PROCESS-NAME,Antigravity),(PROCESS-NAME,Gemini),(PROCESS-NAME,language_server),(PROCESS-NAME,antigravity),(PROCESS-NAME,agy)))),REJECT',
+const serviceConfigs = [
+  { name: 'Claude', icon: `${iconBaseUrl}common/Claude.svg`, head: ['节点'] },
+  { name: 'ChatGPT', icon: `${iconBaseUrl}common/ChatGPT.svg`, head: ['节点'] },
+  { name: 'Gemini & Agent', icon: `${iconBaseUrl}common/Gemini.svg`, head: ['节点'] },
+  { name: 'Apple AI', icon: `${iconBaseUrl}common/Apple.svg`, head: ['节点'] },
+  { name: 'Apple', icon: `${iconBaseUrl}common/iCloud.svg`, head: ['DIRECT', '节点'] },
+  { name: 'Google', icon: `${iconBaseUrl}common/Google.svg`, head: ['节点', 'DIRECT'] },
+  { name: 'GitHub', icon: `${iconBaseUrl}common/GitHub.svg`, head: ['节点', 'DIRECT'] },
+  { name: 'Telegram', icon: `${iconBaseUrl}common/Telegram.svg`, head: ['节点', 'DIRECT'] },
+  { name: 'Twitter', icon: `${iconBaseUrl}common/Twitter.svg`, head: ['节点', 'DIRECT'] },
+  { name: 'Meta', icon: `${iconBaseUrl}common/Meta.svg`, head: ['节点', 'DIRECT'] },
+  { name: 'TikTok', icon: `${iconBaseUrl}common/TikTok.svg`, head: ['节点', 'DIRECT'] },
+  { name: 'PayPal', icon: `${iconBaseUrl}common/PayPal.svg`, head: ['节点', 'DIRECT'] },
+  { name: 'Bybit', icon: `${iconBaseUrl}common/Bybit.svg`, head: ['节点', 'DIRECT'] },
+  { name: 'YouTube', icon: `${iconBaseUrl}common/YouTube.svg`, head: ['节点', 'DIRECT'] },
+  { name: '国外流媒体', icon: `${iconBaseUrl}common/ForeignMedia.svg`, head: ['节点', 'DIRECT'] },
+  { name: '电影', icon: `${iconBaseUrl}common/Emby.svg`, head: ['DIRECT', '节点'] },
+  { name: '哔哩哔哩', icon: `${iconBaseUrl}common/Bilibili.svg`, head: ['DIRECT', '节点'] },
+  { name: '小红书', icon: `${iconBaseUrl}common/Xiaohongshu.svg`, head: ['DIRECT', '节点'] },
+  { name: '抖音', icon: `${iconBaseUrl}common/Douyin.svg`, head: ['节点', 'DIRECT'] },
+  { name: '游戏', icon: `${iconBaseUrl}common/Xbox.svg`, head: ['DIRECT', '节点'] },
+  { name: 'speedtest', icon: `${iconBaseUrl}common/Speedtest.svg`, head: ['DIRECT', '节点'] },
+  { name: '下载选项', icon: `${iconBaseUrl}common/Download.svg`, head: ['DIRECT', '节点'] },
 ];
 
-// 国内白名单（置于小红书/抖音/B站/游戏/Apple 分流之后，确保可切区服务不被提前截胡）
-const directRules = [
-  'RULE-SET,geolocation-cn,直连',
-  'RULE-SET,cn,直连',
-  'RULE-SET,jd,直连',
-  'RULE-SET,microsoft_cn,直连',
-  'RULE-SET,apple_cn,直连',
-  'RULE-SET,games_cn,直连',
-  'RULE-SET,nvidia_cn,直连',
-  'RULE-SET,synology,直连',
-];
+Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.name);
 
-const directDnsRuleProviders = directRules.map((rule) => rule.split(',')[1]);
+const customRoutes = typeof bettboxRoutes !== 'undefined' && Array.isArray(bettboxRoutes) ? bettboxRoutes : [];
+const groupOrder = typeof bettboxOrder !== 'undefined' && Array.isArray(bettboxOrder) ? bettboxOrder : [];
 
-const excludeFilter =
-  /群|返利|循环|官网|客服|网站|网址|获取|订阅|流量|到期|机场|下次|版本|官址|备用|过期|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|国内|地址|频道|电报|无法|说明|提示|访问|支持|教程|关注|更新|作者|加入|超时|收藏|优惠|福利|邀请|好友|失联|选择|剩余|公益|发布|DIZTNA|通路|登录|禁止|定时|渠道|牢记|永久|余额|阁下|本站|刷新|导航|建议|重置|以下|过滤|⚠️|@|t\.me\/\+|\bexpire\b|\bhttps?:\/\/|\.com|\btraffic\b/iu;
-
-const blockQuicRules = ['AND,((NETWORK,UDP),(DST-PORT,443)),REJECT'];
-
-// 家宽/住宅/静态/ISP 节点识别（在各地区策略组内自动置顶，AI 选美国即优先命中最稳家宽）
-const residentialNodeRegex =
-  /家宽|住宅|静态|原生|双ISP|(?<![A-Za-z])(?:ISP|ATT|AT&T|RES|STATIC)(?![A-Za-z])|🏠/iu;
+const excludeNodePattern =
+  /剩余|流量|到期|过期|重置|官网|网址|群|频道|电报|客服|联系|邮箱|工单|推荐|不支持|教程|说明|提示|通知|更新|维护|公益|返利|邀请|失联|没网|国际区|-----|\btraffic\b|\bexpire\b|https?:\/\/|t\.me\/|@/iu;
 
 const udpOptionalProxyTypes = new Set([
   'ss',
@@ -163,972 +101,123 @@ const udpOptionalProxyTypes = new Set([
   'easytier',
 ]);
 
-const directProxies = [
-  {
-    name: '🇨🇳 直连 | IPv4优先',
-    type: 'direct',
-    'ip-version': 'ipv4-prefer',
-  },
-  {
-    name: '🇨🇳 直连 | IPv6优先',
-    type: 'direct',
-    'ip-version': 'ipv6-prefer',
-  },
-];
+function dedupe(list) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (!item || seen.has(item)) continue;
+    seen.add(item);
+    out.push(item);
+  }
+  return out;
+}
 
-const regionDefinitions = [
-  {
-    name: '香港',
-    flag: '🇭🇰',
-    regex: /🇭🇰|香港|九龙|新界|(?<![A-Za-z])(?:HKG?|HKT|HKBN|HGC|CMI)(?![A-Za-z])|hong\s*kong/i,
-    icon: `${iconBaseUrl}flag/Hong_Kong.svg`,
-    default: true,
-  },
-  {
-    name: '日本',
-    flag: '🇯🇵',
-    regex: /🇯🇵|日本|东京|大阪|京都|埼玉|千叶|名古屋|福冈|札幌|冲绳|(?<![A-Za-z])(?:JPN?|NRT|KIX|TYO)(?![A-Za-z])|japan|tokyo|osaka/i,
-    icon: `${iconBaseUrl}flag/Japan.svg`,
-    default: true,
-  },
-  {
-    name: '美国',
-    flag: '🇺🇸',
-    regex:
-      /🇺🇸|美国|硅谷|纽约|洛杉矶|旧金山|圣何塞|圣克拉拉|西雅图|芝加哥|达拉斯|休斯顿|迈阿密|波士顿|华盛顿|拉斯维加斯|弗吉尼亚|俄勒冈|凤凰城|亚特兰大|圣地亚哥|丹佛|阿什本|新泽西|(?<![A-Za-z])(?:USA?|LAX|SJC|NYC|SEA|ORD|DFW|IAD|MIA|ATL)(?![A-Za-z])|silicon\s*valley|santa\s*clara|new\s*york|los\s*angeles|san\s*jose|san\s*francisco|seattle|chicago|dallas|virginia|oregon|phoenix|atlanta|miami|america|united\s*states/i,
-    icon: `${iconBaseUrl}flag/United_States.svg`,
-    default: true,
-  },
-  {
-    name: '新加坡',
-    flag: '🇸🇬',
-    regex: /🇸🇬|新加坡|狮城|(?<![A-Za-z])(?:SGP?|SIN)(?![A-Za-z])|singapore/i,
-    icon: `${iconBaseUrl}flag/Singapore.svg`,
-    default: true,
-  },
-  {
-    name: '台湾',
-    flag: '🇹🇼',
-    regex: /🇹🇼|台湾|台北|高雄|彰化|台中|新北|台南|桃园|新竹|(?<![A-Za-z])(?:TWN?|TPE|HINET)(?![A-Za-z])|taiwan|taipei/i,
-    icon: `${iconBaseUrl}flag/China_Taiwan.svg`,
-    default: true,
-  },
-  {
-    name: '韩国',
-    flag: '🇰🇷',
-    regex:
-      /🇰🇷|(?<!北)(?:韩国|南韩)|首尔|汉城|仁川|春川|釜山|大邱|大田|光州|济州|(?<![A-Za-z])(?:KR|KOR|ICN|(?i:(?<!north\s*)korean?|seoul|incheon|chuncheon|busan|pusan|jeju))(?![A-Za-z])/,
-    icon: `${iconBaseUrl}flag/South_Korea.svg`,
-    default: false,
-  },
-];
+function makeProvider(url, path, { behavior = 'classical', format = 'yaml', interval = 86400 } = {}) {
+  return {
+    type: 'http',
+    behavior,
+    format,
+    url,
+    path,
+    interval,
+  };
+}
 
-const customRegionDefinitions =
-  typeof bettboxCustomRegions !== 'undefined' && Array.isArray(bettboxCustomRegions)
-    ? bettboxCustomRegions
-      .filter((r) => r && typeof r.name === 'string' && typeof r.regex === 'string')
-      .map((r) => {
-        let reg;
-        try {
-          const match = r.regex.match(/^\/(.+)\/([a-z]*)$/i);
-          const source = match ? match[1] : r.regex.trim();
-          if (!source) throw new SyntaxError('empty pattern');
-          reg = new RegExp(source, `${match ? match[2].replace(/[gyi]/gi, '') : ''}i`);
-        } catch {
-          reg = new RegExp(RegExp.escape(r.name), 'i');
-        }
-        return {
-          name: r.name,
-          regex: reg,
-          icon: typeof r.icon === 'string' && r.icon ? r.icon : `${iconBaseUrl}common/Airport.svg`,
-        };
-      })
-    : [];
-
-const allAvailableRegions = [...regionDefinitions, ...customRegionDefinitions];
-
-const enabledRegionNames =
-  typeof bettboxRegions !== 'undefined' && Array.isArray(bettboxRegions) ? new Set(bettboxRegions) : null;
-const activeRegionDefinitions = allAvailableRegions.filter((region) =>
-  enabledRegionNames ? enabledRegionNames.has(region.name) : region.default,
-);
-
-const lowRateRegionName = '低倍率节点';
-const highRateRegionName = '高倍率节点';
-
-const rateRegionDefinitions = [
-  {
-    name: lowRateRegionName,
-    regex:
-      /^(?!.*(?:剩|期)).*(?:(?<![\d.])0(?:\.[0-5]|[*×✕✖⨯⨉倍]|x(?![A-Za-z])))|(?:(?:[*×✕✖⨯⨉]|(?<![A-Za-z])x)0(?:\.[0-5]\d*)?(?![\d.]))|^(?!.*(?:客户端|软件)).*下载|低倍|免费|(?<![A-Za-z])free(?![A-Za-z])/i,
-    icon: `${iconBaseUrl}common/Available.svg`,
-  },
-  {
-    name: highRateRegionName,
-    regex:
-      /(?:(?:[*×✕✖⨯⨉]|(?<![A-Za-z])x)(?:[2-9]\d*|[1-9]\d+)(?:\.\d+)?)|(?:(?<![\d.])(?:[2-9]\d*|[1-9]\d+)(?:\.\d+)?(?:倍|[*×✕✖⨯⨉]|x(?![A-Za-z])))/i,
-    icon: `${iconBaseUrl}common/Airport.svg`,
-  },
-];
-
-const allRegionDefinitions = [...activeRegionDefinitions, ...rateRegionDefinitions];
-
-const baseRuleProviders = {
-  private: domainProvider('private'),
-  private_ip: ipProvider('private', 'private_ip'),
-  games_cn: domainProvider('category-games@cn', 'category-games@cn'),
-  games_download_cn: domainProvider('category-game-platforms-download@cn', 'category-game-platforms-download@cn'),
-  apple_cn: domainProvider('apple@cn', 'apple@cn'),
-  nvidia_cn: domainProvider('nvidia@cn', 'nvidia@cn'),
-  synology: domainProvider('synology'),
-  microsoft_cn: domainProvider('microsoft@cn', 'microsoft@cn'),
-  jd: domainProvider('jd'),
-  'geolocation-cn': domainProvider('geolocation-cn'),
-  cn: domainProvider('cn'),
-  cn_ip: ipProvider('cn', 'cn_ip'),
-  'geolocation-!cn': domainProvider('geolocation-!cn'),
-  fakeip_filter: domainProvider('fakeip-filter', 'fakeip-filter'),
-  connectcheck: domainProvider('connectivity-check', 'connectivity-check'),
-  douyin: domainProvider('douyin'),
+const ALL_RULE_PROVIDERS = {
+  // 金融
+  PayPal: makeProvider(`${bm7Base}PayPal/PayPal.yaml`, './ruleset/PayPal.yaml'),
+  // 社交与 Meta
+  Facebook: makeProvider(`${bm7Base}Facebook/Facebook.yaml`, './ruleset/Facebook.yaml'),
+  Instagram: makeProvider(`${bm7Base}Instagram/Instagram.yaml`, './ruleset/Instagram.yaml'),
+  Whatsapp: makeProvider(`${bm7Base}Whatsapp/Whatsapp.yaml`, './ruleset/Whatsapp.yaml'),
+  // 广告与劫持拦截（后台静默 REJECT）
+  Reject_SKK: makeProvider(`${skkBase}domainset/reject.txt`, './ruleset/reject_skk.list', {
+    behavior: 'domain',
+    format: 'text',
+  }),
+  Hijacking: makeProvider(`${bm7Base}Hijacking/Hijacking.yaml`, './ruleset/Hijacking.yaml'),
+  // 抖音、小红书与京东
+  DouYin: makeProvider(`${bm7Base}DouYin/DouYin.yaml`, './ruleset/DouYin.yaml'),
+  XiaoHongShu: makeProvider(`${bm7Base}XiaoHongShu/XiaoHongShu.yaml`, './ruleset/XiaoHongShu.yaml'),
+  JingDong: makeProvider(`${bm7Base}JingDong/JingDong.yaml`, './ruleset/JingDong.yaml'),
+  // AI
+  Gemini: makeProvider(`${bm7Base}Gemini/Gemini.yaml`, './ruleset/Gemini.yaml'),
+  AI_Extra: makeProvider(`${skkBase}non_ip/ai.txt`, './ruleset/ai_extra.list', {
+    behavior: 'classical',
+    format: 'text',
+  }),
+  // 常见海外服务与测速
+  Telegram: makeProvider(`${bm7Base}Telegram/Telegram.yaml`, './ruleset/Telegram.yaml'),
+  Twitter: makeProvider(`${bm7Base}Twitter/Twitter.yaml`, './ruleset/Twitter.yaml'),
+  YouTube: makeProvider(`${bm7Base}YouTube/YouTube.yaml`, './ruleset/YouTube.yaml'),
+  Google: makeProvider(`${bm7Base}Google/Google.yaml`, './ruleset/Google.yaml'),
+  TikTok: makeProvider(`${bm7Base}TikTok/TikTok.yaml`, './ruleset/TikTok.yaml'),
+  GitHub: makeProvider(`${bm7Base}GitHub/GitHub.yaml`, './ruleset/GitHub.yaml'),
+  Speedtest: makeProvider(`${bm7Base}Speedtest/Speedtest.yaml`, './ruleset/Speedtest.yaml'),
+  // 影音流媒体与电影
+  Emby: makeProvider(`${bm7Base}Emby/Emby.yaml`, './ruleset/Emby.yaml'),
+  Netflix: makeProvider(`${bm7Base}Netflix/Netflix.yaml`, './ruleset/Netflix.yaml'),
+  Disney: makeProvider(`${bm7Base}Disney/Disney.yaml`, './ruleset/Disney.yaml'),
+  PrimeVideo: makeProvider(`${bm7Base}PrimeVideo/PrimeVideo.yaml`, './ruleset/PrimeVideo.yaml'),
+  Hulu: makeProvider(`${bm7Base}Hulu/Hulu.yaml`, './ruleset/Hulu.yaml'),
+  HuluJP: makeProvider(`${bm7Base}HuluJP/HuluJP.yaml`, './ruleset/HuluJP.yaml'),
+  HBO: makeProvider(`${bm7Base}HBO/HBO.yaml`, './ruleset/HBO.yaml'),
+  Peacock: makeProvider(`${bm7Base}Peacock/Peacock.yaml`, './ruleset/Peacock.yaml'),
+  ParamountPlus: makeProvider(`${bm7Base}ParamountPlus/ParamountPlus.yaml`, './ruleset/ParamountPlus.yaml'),
+  Spotify: makeProvider(`${bm7Base}Spotify/Spotify.yaml`, './ruleset/Spotify.yaml'),
+  TIDAL: makeProvider(`${bm7Base}TIDAL/TIDAL.yaml`, './ruleset/TIDAL.yaml'),
+  BiliBili: makeProvider(`${bm7Base}BiliBili/BiliBili.yaml`, './ruleset/BiliBili.yaml'),
+  GlobalMedia: makeProvider(`${bm7Base}GlobalMedia/GlobalMedia_Classical.yaml`, './ruleset/GlobalMedia.yaml'),
+  // 游戏
+  GameDownloadCN: makeProvider(`${bm7Base}Game/GameDownloadCN/GameDownloadCN.yaml`, './ruleset/GameDownloadCN.yaml'),
+  Roblox: makeProvider(`${bm7Base}Game/Roblox/Roblox.yaml`, './ruleset/Roblox.yaml'),
+  Game: makeProvider(`${bm7Base}Game/Game.yaml`, './ruleset/Game.yaml'),
+  // 苹果与下载
+  iCloud: makeProvider(`${bm7Base}iCloud/iCloud.yaml`, './ruleset/iCloud.yaml'),
+  Apple: makeProvider(`${bm7Base}Apple/Apple_Classical.yaml`, './ruleset/Apple_Classical.yaml'),
+  Download: makeProvider(`${bm7Base}Download/Download.yaml`, './ruleset/Download.yaml'),
+  // 中国大陆白名单
+  Private: makeProvider(`${loyalBase}private.txt`, './ruleset/private.yaml', {
+    behavior: 'domain',
+    format: 'yaml',
+  }),
+  Domestic_SKK: makeProvider(`${skkBase}non_ip/domestic.txt`, './ruleset/domestic_skk.list', {
+    behavior: 'classical',
+    format: 'text',
+  }),
+  Domestic_CDN_SKK: makeProvider(`${skkBase}non_ip/domestic_cdn.txt`, './ruleset/domestic_cdn_skk.list', {
+    behavior: 'classical',
+    format: 'text',
+  }),
+  Direct: makeProvider(`${loyalBase}direct.txt`, './ruleset/direct.yaml', {
+    behavior: 'domain',
+    format: 'yaml',
+  }),
+  Domestic_IP_SKK: makeProvider(`${skkBase}ip/domestic.txt`, './ruleset/domestic_ip_skk.list', {
+    behavior: 'classical',
+    format: 'text',
+  }),
+  CNCidr: makeProvider(`${loyalBase}cncidr.txt`, './ruleset/cncidr.yaml', {
+    behavior: 'ipcidr',
+    format: 'yaml',
+  }),
+  LanCidr: makeProvider(`${loyalBase}lancidr.txt`, './ruleset/lancidr.yaml', {
+    behavior: 'ipcidr',
+    format: 'yaml',
+  }),
 };
 
-const groupBaseOption = {
-  url: 'http://www.gstatic.com/generate_204',
-  'max-failed-times': 3,
-  'empty-fallback': 'REJECT',
-};
-
-const selectBaseOption = {
-  ...groupBaseOption,
-  type: 'select',
-};
-
-const urlTestBaseOption = {
-  ...groupBaseOption,
-  type: 'url-test',
-  interval: 600,
-  lazy: true,
-  tolerance: 50,
-  'exclude-type': 'DIRECT',
-  icon: `${iconBaseUrl}common/Auto.svg`,
-  hidden: true,
-};
-
-const baseGroups = [
-  {
-    name: '手动选择',
-    baseOption: selectBaseOption,
-    includeAll: true,
-    icon: `${iconBaseUrl}common/Static.svg`,
-  },
-  {
-    name: '自动选择',
-    baseOption: urlTestBaseOption,
-    includeAll: true,
-    icon: `${iconBaseUrl}common/Auto.svg`,
-  },
-];
-
-const rejectGroupProxies = ['REJECT', 'PASS', '直连', '默认代理'];
-const nonHkRegionPriority = ['美国', '台湾', '新加坡', '日本'];
-const bybitRegionPriority = ['台湾', '其他节点', '默认代理'];
-
-// =======================================================
-// AI 与海外高敏服务专属域名清单（用于精准分流 + 独立加密 DoH 解析隔离）
-// =======================================================
-
-const claudeCoreSuffixes = [
-  'anthropic.com',
-  'claude.ai',
-  'claude.com',
-  'clau.de',
-  'claudemcpclient.com',
-  'claudemcpcontent.com',
-  'claudeusercontent.com',
-  'antspace.dev',
-  'claudepages.dev',
-  'claude.site',
-  'claude.new',
-  'claude.app',
-  'claude.dev',
-  'ant.dev',
-  'anthropic.team',
-  'claudeacademy.com',
-  'claudestudio.com',
-  'chatbotclaude.com',
-  'modelcontextprotocol.io',
-];
-
-const claudeSupportSuffixes = [
-  'stripe.com',
-  'stripe.network',
-  'stripecdn.com',
-  'withpersona.com',
-  'frompersona.com',
-  'hcaptcha.com',
-  'sift.com',
-  'siftscience.com',
-  'sentry.io',
-  'sentry-cdn.com',
-  'statsigapi.net',
-  'statsig.com',
-  'statsigcdn.com',
-  'featuregates.org',
-  'featureassets.org',
-  'prodregistryv2.org',
-  'browser-intake-us5-datadoghq.com',
-  'us5.datadoghq.com',
-  'datadog.pool.ntp.org',
-  'growthbook.io',
-  'segment.com',
-  'segment.io',
-  'intercom.com',
-  'intercom.io',
-  'intercomcdn.com',
-  'intercomcdn.eu',
-  'intercom-sheets.com',
-  'intercom-reporting.com',
-  'intercom.help',
-  'intercomassets.com',
-];
-
-const claudeExactDomains = [
-  'servd-anthropic-website.b-cdn.net',
-  'anthropic.com.cdn.cloudflare.net',
-  'anthropic.auth0.com',
-  'anthropic-com.ghost.io',
-  'challenges.cloudflare.com',
-  'maps.googleapis.com',
-  'browser-intake-us3-datadoghq.com',
-  'browser-intake-ap1-datadoghq.com',
-  'browser-intake-ap2-datadoghq.com',
-  'browser-intake-datadoghq.eu',
-  'browser-intake-ddog-gov.com',
-  'cdn.usefathom.com',
-  'embedded-dashboards.metronome.com',
-];
-
-const chatgptSuffixes = [
-  'openai.com',
-  'chatgpt.com',
-  'chat.com',
-  'sora.com',
-  'oaistatic.com',
-  'oaiusercontent.com',
-  'crixet.com',
-  'chatgpt.site',
-  'openai.org',
-  'oaistatsig.com',
-  'openaimerge.com',
-  'chatgpt-staging.com',
-  'ai.com',
-  'openai.com.cdn.cloudflare.net',
-  'webpubsub.azure.com',
-  'client-api.arkoselabs.com',
-  'chatgpt.livekit.cloud',
-  'host.livekit.cloud',
-  'turn.livekit.cloud',
-  'browser-intake-datadoghq.com',
-];
-
-const chatgptExactDomains = [
-  'openaiassets.blob.core.windows.net',
-  'openaicom.imgix.net',
-  'openaiapi-site.azureedge.net',
-  'production-openaicom-storage.azureedge.net',
-  'openaicomproductionae4b.blob.core.windows.net',
-  'openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net',
-  'openai-api.arkoselabs.com',
-  'o33249.ingest.sentry.io',
-  'o33249.ingest.us.sentry.io',
-  'openai.qualtrics.com',
-];
-
-const geminiSuffixes = [
-  'antigravity.google',
-  'antigravity.goog',
-  'antigravity-unleash.goog',
-  'cloudcode-pa.googleapis.com',
-  'ai.studio',
-  'aistudio.google.com',
-  'gemini.google',
-  'gemini.google.com',
-  'deepmind.com',
-  'deepmind.google',
-  'generativeai.google',
-  'notebook.google',
-  'notebook.google.com',
-  'notebooklm.google',
-  'notebooklm.google.com',
-  'jules.google',
-  'jules.google.com',
-  'labs.google',
-  'labs.google.com',
-  'flow.google',
-  'flow.google.com',
-  'opal.google',
-  'opal.google.com',
-  'gemma.ai',
-  'grok.com',
-  'x.ai',
-  'grok.x.com',
-  'grokbot.com',
-  'grokipedia.com',
-];
-
-const geminiExactDomains = [
-  'auth.cloud.goog',
-  'antigravity.googleapis.com',
-  'antigravity-pa.googleapis.com',
-  'daily-cloudcode-pa.googleapis.com',
-  'daily-cloudcode-pa.sandbox.googleapis.com',
-  'jetski-webchannel.googleapis.com',
-  'cloudaicompanion.googleapis.com',
-  'aicode.googleapis.com',
-  'aida.googleapis.com',
-  'ai.google.dev',
-  'makersuite.google.com',
-  'bard.google.com',
-  'gemini.gstatic.com',
-  'geminiweb-pa.clients6.google.com',
-  'geminiweb-pa.clients.google.com',
-  'robinfrontend-pa.googleapis.com',
-  'geller-pa.googleapis.com',
-  'alkalicore-pa.clients6.google.com',
-  'webchannel-alkalimakersuite-pa.clients6.google.com',
-  'appsgenaiserver-pa.clients6.google.com',
-  'appsgenaiserver-pa.clients.google.com',
-  'appsgenaiserver-pa.googleapis.com',
-  'notebooklm-pa.googleapis.com',
-  'notebooklm.googleapis.com',
-  'labstailwind.pa.googleapis.com',
-  'aisandbox-pa.googleapis.com',
-  'stitch.withgoogle.com',
-];
-
-const appleAiSuffixes = [
-  'guzzoni.apple.com',
-  'smoot.apple.com',
-  'apple-relay.apple.com',
-  'apple-relay.cloudflare.com',
-  'apple-relay.fastly-edge.com',
-  'apple-relay.akamaized.net',
-  'apple-relay.mask.apple-dns.net',
-  'issuer.apple.com',
-  'ropes.apple.com',
-  'app.apple.com',
-  'gateway.icloud.com',
-  'gdmf.apple.com',
-  'gdmf-ados.apple.com',
-  'mesu.apple.com',
-];
-
-const appleAiExactDomains = [
-  'guzzoni-apple-com.v.aaplimg.com',
-  'cp4.cloudflare.com',
-  'cp10.cloudflare.com',
-  'apple-carry-relay.cloudflare.com',
-  'mask.icloud.com',
-  'mask-h2.icloud.com',
-  'mask-api.icloud.com',
-  'mask.apple-dns.net',
-  'mask-t.apple-dns.net',
-  'mask-api.fe.apple-dns.net',
-  'mask-api.fe2.apple-dns.net',
-  'gspe1-ssl.ls.apple.com',
-  'aapps.mzstatic.com',
-];
-
-const metaExtraSuffixes = [
-  'muse.ai',
-  'metaaivm.com',
-  'metaaiusercontent.com',
-  'multimango.com',
-  'llama.com',
-  'atmeta.com',
-  'meta.ai',
-  'threads.net',
-  'threads.com',
-];
-
-const claudeQuicBlockRule =
-  'AND,((NETWORK,UDP),(DST-PORT,443),(OR,((DOMAIN-SUFFIX,anthropic.com),(DOMAIN-SUFFIX,claude.ai),(DOMAIN-SUFFIX,claude.com),(DOMAIN-SUFFIX,clau.de),(DOMAIN-SUFFIX,claude.app),(DOMAIN-SUFFIX,claudeusercontent.com),(DOMAIN-SUFFIX,claudemcpclient.com),(DOMAIN-SUFFIX,claudemcpcontent.com),(DOMAIN-SUFFIX,modelcontextprotocol.io),(DOMAIN,challenges.cloudflare.com),(DOMAIN-SUFFIX,hcaptcha.com),(DOMAIN-SUFFIX,stripe.com),(DOMAIN-SUFFIX,stripe.network),(DOMAIN-SUFFIX,stripecdn.com),(DOMAIN-SUFFIX,withpersona.com),(DOMAIN-SUFFIX,sift.com),(DOMAIN-SUFFIX,siftscience.com),(IP-CIDR,160.79.104.0/21,no-resolve),(IP-CIDR,153.61.224.0/22,no-resolve),(IP-CIDR,153.61.208.0/20,no-resolve)))),REJECT';
-
-const serviceConfigs = [
-  ...baseGroups,
-  {
-    name: 'Claude',
-    baseOption: selectBaseOption,
-    earlyStage: true,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/Claude.svg`,
-    providers: {
-      anthropic: domainProvider('anthropic'),
-    },
-    // 在 ChatGPT 之前执行：拦截 Anthropic IPv6、拦截 Claude/支付/人机验证 QUIC、确保 Claude 桌面端 Datadog 上报归还 Claude 组
-    preRules: [
-      'IP-CIDR6,2607:6bc0::/32,REJECT,no-resolve',
-      claudeQuicBlockRule,
-      'AND,((DOMAIN-SUFFIX,browser-intake-datadoghq.com),(OR,((PROCESS-PATH-REGEX,^/Applications/Claude\\.app/),(PROCESS-NAME,Claude),(PROCESS-NAME,claude)))),Claude',
-    ],
-    rules: [
-      ...claudeCoreSuffixes.map((d) => `DOMAIN-SUFFIX,${d},Claude`),
-      ...claudeExactDomains.map((d) => `DOMAIN,${d},Claude`),
-      ...claudeSupportSuffixes.map((d) => `DOMAIN-SUFFIX,${d},Claude`),
-      'RULE-SET,anthropic,Claude',
-      'DOMAIN-KEYWORD,anthropic,Claude',
-      'DOMAIN-KEYWORD,claude,Claude',
-    ],
-    processRules: [
-      'PROCESS-PATH-REGEX,^/Applications/Claude\\.app/,Claude',
-      'PROCESS-NAME,Claude,Claude',
-      'PROCESS-NAME,claude,Claude',
-    ],
-    ipRules: [
-      'IP-CIDR,160.79.104.0/21,Claude,no-resolve',
-      'IP-CIDR,153.61.224.0/22,Claude,no-resolve',
-      'IP-CIDR,153.61.208.0/20,Claude,no-resolve',
-    ],
-    dnsServers: (group) => [`https://8.8.8.8/dns-query#${group}`, `tcp://8.8.8.8#${group}`],
-    dnsDomains: [
-      ...claudeCoreSuffixes.map((d) => `+.${d}`),
-      ...claudeSupportSuffixes.map((d) => `+.${d}`),
-      ...claudeExactDomains.filter((d) => d !== 'maps.googleapis.com'),
-    ],
-  },
-  {
-    name: 'ChatGPT',
-    baseOption: selectBaseOption,
-    earlyStage: true,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/ChatGPT.svg`,
-    providers: {
-      openai: domainProvider('openai'),
-      openai_ip: ipProvider('openai', 'openai_ip'),
-    },
-    rules: [
-      ...chatgptSuffixes.map((d) => `DOMAIN-SUFFIX,${d},ChatGPT`),
-      ...chatgptExactDomains.map((d) => `DOMAIN,${d},ChatGPT`),
-      'RULE-SET,openai,ChatGPT',
-    ],
-    processRules: [
-      'PROCESS-PATH-REGEX,^/Applications/ChatGPT\\.app/,ChatGPT',
-      'PROCESS-NAME,ChatGPT,ChatGPT',
-      'PROCESS-NAME,codex,ChatGPT',
-    ],
-    ipRules: ['RULE-SET,openai_ip,ChatGPT,no-resolve'],
-    dnsServers: (group) => [`https://1.1.1.1/dns-query#${group}`, `tcp://1.1.1.1#${group}`],
-    dnsDomains: [
-      ...chatgptSuffixes.map((d) => `+.${d}`),
-      ...chatgptExactDomains,
-    ],
-  },
-  {
-    name: 'Gemini',
-    baseOption: selectBaseOption,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/Gemini.svg`,
-    providers: {
-      google_gemini: domainProvider('google-gemini', 'google-gemini'),
-      xai: domainProvider('xai'),
-      ai: domainProvider('category-ai-!cn', 'ai'),
-    },
-    rules: [
-      ...geminiSuffixes.map((d) => `DOMAIN-SUFFIX,${d},Gemini`),
-      ...geminiExactDomains.map((d) => `DOMAIN,${d},Gemini`),
-      'RULE-SET,google_gemini,Gemini',
-      'RULE-SET,xai,Gemini',
-      'RULE-SET,ai,Gemini',
-    ],
-    processRules: [
-      'PROCESS-PATH-REGEX,^/Applications/Antigravity\\.app/,Gemini',
-      'PROCESS-PATH-REGEX,^/Applications/Gemini\\.app/,Gemini',
-      'PROCESS-PATH-REGEX,^/Applications/Grok Bot\\.app/,Gemini',
-      'PROCESS-NAME,Antigravity,Gemini',
-      'PROCESS-NAME,Gemini,Gemini',
-      'PROCESS-NAME,language_server,Gemini',
-      'PROCESS-NAME,antigravity,Gemini',
-      'PROCESS-NAME,agy,Gemini',
-    ],
-    dnsServers: (group) => [`https://8.8.8.8/dns-query#${group}`, `tcp://8.8.8.8#${group}`],
-    dnsDomains: [
-      ...geminiSuffixes.map((d) => `+.${d}`),
-      ...geminiExactDomains,
-    ],
-  },
-  {
-    name: 'Apple AI',
-    baseOption: selectBaseOption,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/Apple.svg`,
-    rules: [
-      ...appleAiSuffixes.map((d) => `DOMAIN-SUFFIX,${d},Apple AI`),
-      ...appleAiExactDomains.map((d) => `DOMAIN,${d},Apple AI`),
-    ],
-    processRules: ['PROCESS-NAME,searchtoold,Apple AI'],
-    dnsServers: (group) => [`https://1.0.0.1/dns-query#${group}`, `tcp://1.0.0.1#${group}`],
-    dnsDomains: [
-      ...appleAiSuffixes.map((d) => `+.${d}`),
-      ...appleAiExactDomains,
-    ],
-  },
-  {
-    name: 'PayPal',
-    baseOption: selectBaseOption,
-    earlyStage: true,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/PayPal.svg`,
-    providers: {
-      paypal: domainProvider('paypal'),
-    },
-    rules: [
-      'DOMAIN-SUFFIX,braintree-api.com,PayPal',
-      'DOMAIN-SUFFIX,hyperwallet.com,PayPal',
-      'RULE-SET,paypal,PayPal',
-    ],
-  },
-  {
-    name: 'Bybit',
-    baseOption: selectBaseOption,
-    earlyStage: true,
-    defaultSelected: bybitRegionPriority,
-    icon: `${iconBaseUrl}common/Bybit.svg`,
-    providers: {
-      bybit: domainProvider('bybit'),
-    },
-    rules: [
-      'DOMAIN-KEYWORD,bybit,Bybit',
-      'DOMAIN-SUFFIX,bytick.com,Bybit',
-      'DOMAIN-SUFFIX,bycsi.com,Bybit',
-      'RULE-SET,bybit,Bybit',
-    ],
-  },
-  {
-    name: 'Google',
-    baseOption: selectBaseOption,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/Google.svg`,
-    providers: {
-      google: domainProvider('google'),
-      google_ip: ipProvider('google', 'google_ip'),
-    },
-    rules: [
-      'DOMAIN-SUFFIX,telephony.goog,Google',
-      'DOMAIN-SUFFIX,lens.l.google.com,Google',
-      'RULE-SET,google,Google',
-    ],
-    ipRules: ['RULE-SET,google_ip,Google,no-resolve'],
-  },
-  {
-    name: 'GitHub',
-    baseOption: selectBaseOption,
-    icon: `${iconBaseUrl}common/GitHub.svg`,
-    providers: {
-      github: domainProvider('github'),
-    },
-    rules: [
-      'DOMAIN-SUFFIX,github.com,GitHub',
-      'DOMAIN-SUFFIX,githubusercontent.com,GitHub',
-      'RULE-SET,github,GitHub',
-    ],
-  },
-  {
-    name: 'Telegram',
-    baseOption: selectBaseOption,
-    icon: `${iconBaseUrl}common/Telegram.svg`,
-    providers: {
-      telegram: domainProvider('telegram'),
-      telegram_ip: ipProvider('telegram', 'telegram_ip'),
-    },
-    rules: ['RULE-SET,telegram,Telegram'],
-    ipRules: ['RULE-SET,telegram_ip,Telegram,no-resolve'],
-  },
-  {
-    name: 'Twitter',
-    baseOption: selectBaseOption,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/Twitter.svg`,
-    providers: {
-      twitter: domainProvider('twitter'),
-      twitter_ip: ipProvider('twitter', 'twitter_ip'),
-    },
-    rules: ['RULE-SET,twitter,Twitter'],
-    ipRules: ['RULE-SET,twitter_ip,Twitter,no-resolve'],
-  },
-  {
-    name: 'Meta',
-    baseOption: selectBaseOption,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/Meta.svg`,
-    providers: {
-      meta: domainProvider('meta'),
-      facebook_ip: ipProvider('facebook', 'facebook_ip'),
-    },
-    rules: [
-      ...metaExtraSuffixes.map((d) => `DOMAIN-SUFFIX,${d},Meta`),
-      'DOMAIN-KEYWORD,whatsapp,Meta',
-      'RULE-SET,meta,Meta',
-    ],
-    processRules: [
-      'PROCESS-PATH-REGEX,^/Applications/Muse\\.app/,Meta',
-      'PROCESS-NAME,Muse,Meta',
-    ],
-    ipRules: ['RULE-SET,facebook_ip,Meta,no-resolve'],
-    dnsServers: (group) => [`https://8.8.8.8/dns-query#${group}`, `tcp://8.8.8.8#${group}`],
-    dnsDomains: [
-      ...metaExtraSuffixes.map((d) => `+.${d}`),
-      '+.meta.com',
-      '+.facebook.com',
-      '+.fbcdn.net',
-      '+.cdninstagram.com',
-    ],
-  },
-  {
-    name: 'TikTok',
-    baseOption: selectBaseOption,
-    defaultSelected: nonHkRegionPriority,
-    icon: `${iconBaseUrl}common/TikTok.svg`,
-    providers: {
-      tiktok: domainProvider('tiktok'),
-      tiktok_ip: ipProvider('tiktok', 'tiktok_ip'),
-    },
-    rules: [
-      'DOMAIN-SUFFIX,ttwstatic.com,TikTok',
-      'DOMAIN-SUFFIX,bytefcdn-oversea.com,TikTok',
-      'DOMAIN-SUFFIX,bytefcdn-ttpeu.com,TikTok',
-      'DOMAIN-SUFFIX,byteicdn.com,TikTok',
-      'DOMAIN-SUFFIX,ttlivecdn.com,TikTok',
-      'DOMAIN-SUFFIX,ttoverseaus.net,TikTok',
-      'DOMAIN-SUFFIX,sgsnssdk.com,TikTok',
-      'RULE-SET,tiktok,TikTok',
-    ],
-    ipRules: ['RULE-SET,tiktok_ip,TikTok,no-resolve'],
-  },
-  {
-    name: 'YouTube',
-    baseOption: selectBaseOption,
-    icon: `${iconBaseUrl}common/YouTube.svg`,
-    providers: {
-      youtube: domainProvider('youtube'),
-    },
-    rules: ['RULE-SET,youtube,YouTube'],
-  },
-  {
-    name: '国外流媒体',
-    baseOption: selectBaseOption,
-    icon: `${iconBaseUrl}common/ForeignMedia.svg`,
-    providers: {
-      netflix: domainProvider('netflix'),
-      netflix_ip: ipProvider('netflix', 'netflix_ip'),
-      disney: domainProvider('disney'),
-      primevideo: domainProvider('primevideo'),
-      hulu: domainProvider('hulu'),
-      hbo: domainProvider('hbo'),
-      spotify: domainProvider('spotify'),
-      spotify_ip: ipProvider('spotify', 'spotify_ip'),
-      tidal: domainProvider('tidal'),
-    },
-    rules: [
-      'RULE-SET,netflix,国外流媒体',
-      'RULE-SET,disney,国外流媒体',
-      'RULE-SET,primevideo,国外流媒体',
-      'RULE-SET,hulu,国外流媒体',
-      'RULE-SET,hbo,国外流媒体',
-      'RULE-SET,spotify,国外流媒体',
-      'RULE-SET,tidal,国外流媒体',
-    ],
-    ipRules: [
-      'RULE-SET,netflix_ip,国外流媒体,no-resolve',
-      'RULE-SET,spotify_ip,国外流媒体,no-resolve',
-    ],
-  },
-  {
-    name: '哔哩哔哩',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    icon: `${iconBaseUrl}common/Bilibili.svg`,
-    providers: {
-      bilibili: domainProvider('bilibili'),
-      bilibili_ip: ipProvider('bilibili', 'bilibili_ip'),
-    },
-    rules: ['RULE-SET,bilibili,哔哩哔哩'],
-    ipRules: ['RULE-SET,bilibili_ip,哔哩哔哩,no-resolve'],
-  },
-  {
-    name: '小红书',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    icon: `${iconBaseUrl}common/Xiaohongshu.svg`,
-    providers: {
-      xiaohongshu: domainProvider('xiaohongshu'),
-    },
-    rules: [
-      'DOMAIN,lng.xiaohongshu.com,小红书',
-      'DOMAIN-SUFFIX,xhslink.com,小红书',
-      'DOMAIN-SUFFIX,xhs.cn,小红书',
-      'DOMAIN-SUFFIX,xiaohongshu.com.cn,小红书',
-      'DOMAIN-SUFFIX,rednote.com,小红书',
-      'RULE-SET,xiaohongshu,小红书',
-    ],
-  },
-  {
-    name: '抖音',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    icon: `${iconBaseUrl}common/Douyin.svg`,
-    providers: {
-      douyin: baseRuleProviders.douyin,
-    },
-    rules: [
-      'DOMAIN-SUFFIX,douyin.com,抖音',
-      'RULE-SET,douyin,抖音',
-    ],
-  },
-  {
-    name: '游戏',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    icon: `${iconBaseUrl}common/Xbox.svg`,
-    providers: {
-      supercell: domainProvider('supercell'),
-      roblox: domainProvider('roblox'),
-      riot: domainProvider('riot'),
-      steam: domainProvider('steam'),
-      steam_ip: ipProvider('steam', 'steam_ip'),
-      category_games: domainProvider('category-games', 'category-games'),
-    },
-    rules: [
-      // 国内游戏下载 CDN 强制直连省流量（置于游戏大组前）
-      'RULE-SET,games_download_cn,直连',
-      // 三角洲行动国际服 & 腾讯海外 Level Infinite 发行底座
-      'DOMAIN-SUFFIX,playdeltaforce.com,游戏',
-      'DOMAIN-SUFFIX,dgameglobal.com,游戏',
-      'DOMAIN-SUFFIX,levelinfinite.com,游戏',
-      'DOMAIN-SUFFIX,intlgame.com,游戏',
-      'DOMAIN-SUFFIX,playerinfinite.com,游戏',
-      'DOMAIN-SUFFIX,proximabeta.com,游戏',
-      'DOMAIN-SUFFIX,iegglobal.com,游戏',
-      'DOMAIN-SUFFIX,iegcom.com,游戏',
-      'DOMAIN-SUFFIX,gcloudsdk.com,游戏',
-      'DOMAIN-SUFFIX,amsoveasea.com,游戏',
-      'DOMAIN-SUFFIX,centauriglobal.com,游戏',
-      'DOMAIN-SUFFIX,anticheatexpert.com,游戏',
-      // Supercell / Roblox / Riot / Steam / 综合大厂游戏库
-      'DOMAIN-SUFFIX,supercell.com,游戏',
-      'DOMAIN-SUFFIX,supercellid.com,游戏',
-      'DOMAIN-SUFFIX,clashroyale.com,游戏',
-      'DOMAIN-SUFFIX,clashofclans.com,游戏',
-      'RULE-SET,supercell,游戏',
-      'RULE-SET,roblox,游戏',
-      'RULE-SET,riot,游戏',
-      'RULE-SET,steam,游戏',
-      'RULE-SET,category_games,游戏',
-    ],
-    ipRules: ['RULE-SET,steam_ip,游戏,no-resolve'],
-  },
-  {
-    name: 'Apple',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    icon: `${iconBaseUrl}common/Apple.svg`,
-    providers: {
-      apple: domainProvider('apple'),
-      apple_ip: ipProvider('apple', 'apple_ip'),
-    },
-    rules: [
-      'DOMAIN,lcdn-registration.apple.com,Apple',
-      'DOMAIN,lcdn-locator.apple.com,Apple',
-      'DOMAIN-SUFFIX,push.apple.com,Apple',
-      'DOMAIN-SUFFIX,swcdn.apple.com,Apple',
-      'DOMAIN-SUFFIX,swdist.apple.com,Apple',
-      'DOMAIN-SUFFIX,swdownload.apple.com,Apple',
-      'DOMAIN-SUFFIX,appldnld.apple.com,Apple',
-      'DOMAIN-SUFFIX,oscdn.apple.com,Apple',
-      'DOMAIN-SUFFIX,updates-http.cdn-apple.com,Apple',
-      'DOMAIN-SUFFIX,updates.cdn-apple.com,Apple',
-      'DOMAIN,iosapps.itunes.apple.com,Apple',
-      'DOMAIN,osxapps.itunes.apple.com,Apple',
-      'DOMAIN-SUFFIX,xp.apple.com,Apple',
-      'DOMAIN-SUFFIX,swscan.apple.com,Apple',
-      'DOMAIN-SUFFIX,configuration.apple.com,Apple',
-      'PROCESS-NAME,softwareupdated,Apple',
-      'PROCESS-NAME,softwareupdate_download_service,Apple',
-      'PROCESS-NAME,softwareupdate_notify_agent,Apple',
-      'PROCESS-NAME,cloudd,Apple',
-      'PROCESS-NAME,photolibraryd,Apple',
-      'PROCESS-NAME,Photos,Apple',
-      'PROCESS-NAME,cloudphotod,Apple',
-      'RULE-SET,apple,Apple',
-    ],
-    ipRules: ['RULE-SET,apple_ip,Apple,no-resolve'],
-  },
-  {
-    name: 'Speedtest',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    icon: `${iconBaseUrl}common/Speedtest.svg`,
-    providers: {
-      speedtest: domainProvider('speedtest'),
-    },
-    rules: [
-      'PROCESS-PATH-REGEX,^/Applications/Speedtest\\.app/,Speedtest',
-      'PROCESS-NAME,Speedtest,Speedtest',
-      'RULE-SET,speedtest,Speedtest',
-    ],
-  },
-  {
-    name: 'FCM',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    icon: `${iconBaseUrl}common/FCM.svg`,
-    providers: {
-      googlefcm: domainProvider('googlefcm'),
-    },
-    rules: ['RULE-SET,googlefcm,FCM'],
-  },
-  {
-    name: 'Microsoft',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '直连',
-    icon: `${iconBaseUrl}common/Microsoft.svg`,
-    providers: {
-      microsoft: domainProvider('microsoft'),
-      microsoft_ip: ipProvider('microsoft', 'microsoft_ip'),
-    },
-    rules: ['RULE-SET,microsoft,Microsoft'],
-    ipRules: ['RULE-SET,microsoft_ip,Microsoft,no-resolve'],
-  },
-  {
-    name: 'Crypto',
-    baseOption: selectBaseOption,
-    defaultSelected: bybitRegionPriority,
-    icon: `${iconBaseUrl}common/Bitcoin.svg`,
-    providers: {
-      cryptocurrency: domainProvider('category-cryptocurrency', 'cryptocurrency'),
-    },
-    rules: ['RULE-SET,cryptocurrency,Crypto'],
-  },
-  {
-    name: 'AdBlock',
-    baseOption: selectBaseOption,
-    reject: true,
-    priority: true,
-    icon: `${iconBaseUrl}common/AdBlock.svg`,
-    providers: {
-      'category-ads': domainProvider('category-ads'),
-    },
-    rules: ['RULE-SET,category-ads,AdBlock'],
-  },
-];
-
-/**
- * 适配 Bettbox / DuiduiCloud 策略组开关
- * 声明哪些开关属于策略组：基础策略组 + 全部分流策略组。
- */
-Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.name);
-
-const customRoutes = typeof bettboxRoutes !== 'undefined' && Array.isArray(bettboxRoutes) ? bettboxRoutes : [];
-const groupOrder = typeof bettboxOrder !== 'undefined' && Array.isArray(bettboxOrder) ? bettboxOrder : [];
-
-const builtinRuleDeps = [
-  ['PayPal', 'Claude'],
-  ['Bybit', 'Claude'],
-  ['Bybit', 'Crypto'],
-  ['ChatGPT', 'Claude'],
-  ['Claude', 'Gemini'],
-  ['ChatGPT', 'Gemini'],
-  ['Apple AI', 'Gemini'],
-  ['Meta', 'Gemini'],
-  ['Gemini', 'Google'],
-  ['Gemini', 'Twitter'],
-  ['Gemini', 'Microsoft'],
-  ['Apple AI', 'Apple'],
-  ['YouTube', 'Google'],
-  ['FCM', 'Google'],
-  ['GitHub', 'Microsoft'],
-  ['哔哩哔哩', '国外流媒体'],
-];
-
-const customRuleDeps =
-  typeof bettboxRuleDeps !== 'undefined' && Array.isArray(bettboxRuleDeps) ? bettboxRuleDeps : [];
-const allRuleDeps = [...builtinRuleDeps, ...customRuleDeps];
-
-const builtInReservedNames = [
+const builtInReservedNames = new Set([
   'GLOBAL',
   'DIRECT',
   'REJECT',
   'REJECT-DROP',
   'PASS',
-  'PASS-RULE',
   'COMPATIBLE',
-  '默认代理',
-  '直连',
-  '其他节点',
-  '其他节点-自动选择',
+  '节点',
+  '漏网之鱼',
   ...serviceConfigs.map((svc) => svc.name),
-  ...allRegionDefinitions.flatMap((region) => [region.name, `${region.name}-自动选择`]),
-  ...directProxies.map((p) => p.name),
-];
-
-const invisibleCharsRegex =
-  /[\p{Default_Ignorable_Code_Point}--[\u200C\u200D\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]]/gv;
-
-function toMatchableName(name) {
-  return typeof name === 'string' ? name.replace(invisibleCharsRegex, '') : name;
-}
-
-const regionMatchCache = new Map();
-function getMatchedRegions(proxyName) {
-  if (regionMatchCache.has(proxyName)) {
-    return regionMatchCache.get(proxyName);
-  }
-
-  const matchableName = toMatchableName(proxyName);
-  const regions = allRegionDefinitions.filter((region) => region.regex.test(matchableName));
-  regionMatchCache.set(proxyName, regions);
-
-  return regions;
-}
-
-const userNodeNames =
-  typeof bettboxNodeNames !== 'undefined' && Array.isArray(bettboxNodeNames)
-    ? bettboxNodeNames.filter((name) => typeof name === 'string' && name)
-    : [];
-
-Compatible_With_Bettbox.nodeRegions = Object.fromEntries(
-  userNodeNames.map((name) => [
-    name,
-    getMatchedRegions(name)
-      .filter((region) => activeRegionDefinitions.includes(region))
-      .map((region) => region.name),
-  ]),
-);
-
-const flagRegex = /\p{RGI_Emoji_Flag_Sequence}/v;
-function normalizeProxyName(proxy) {
-  const originalName = proxy.name;
-  const flag = originalName.match(flagRegex)?.[0];
-  const nameWithoutFlag = (flag ? originalName.replace(flag, '') : originalName).replace(/\s+/g, ' ').trim();
-  const matchedRegions = getMatchedRegions(originalName);
-  const regionFlag = flag || matchedRegions.find((region) => region.flag)?.flag;
-  const normalizedName = regionFlag
-    ? (nameWithoutFlag ? `${regionFlag} ${nameWithoutFlag}` : regionFlag)
-    : nameWithoutFlag;
-
-  if (normalizedName !== originalName) {
-    regionMatchCache.set(normalizedName, matchedRegions);
-  }
-
-  return normalizedName === originalName ? proxy : { ...proxy, name: normalizedName };
-}
+]);
 
 function resolveDialerTarget(target, renameMap, proxyNames, groupMembers) {
   const seen = new Set();
@@ -1151,1353 +240,886 @@ function fixDialerProxy(proxy, renameMap, proxyNames, groupMembers) {
   return target === proxy['dialer-proxy'] ? proxy : { ...proxy, 'dialer-proxy': target };
 }
 
-function filterAndNormalizeProxies(config) {
-  regionMatchCache.clear();
+function prepareProxies(config, enabled) {
+  const rawProxies = (Array.isArray(config.proxies) ? config.proxies : [])
+    .filter((p) => p && typeof p === 'object' && p.name != null && String(p.name).trim())
+    .map((p) => ({ ...p, name: String(p.name).trim() }));
 
-  const filterLowRateProxiesEnabled = ruleOptionsEnable.过滤低倍率节点;
-  const filterHighRateProxiesEnabled = ruleOptionsEnable.过滤高倍率节点;
-  const filterNonRegionProxiesEnabled = ruleOptionsEnable.过滤非地区节点;
-
-  const lowRateRegex = filterLowRateProxiesEnabled
-    ? rateRegionDefinitions.find((r) => r.name === lowRateRegionName)?.regex
-    : null;
-  const highRateRegex = filterHighRateProxiesEnabled
-    ? rateRegionDefinitions.find((r) => r.name === highRateRegionName)?.regex
-    : null;
-
-  const originalProxies = (Array.isArray(config.proxies) ? config.proxies : [])
-    .filter((proxy) => proxy && typeof proxy === 'object' && proxy.name != null)
-    .map((proxy) => (typeof proxy.name === 'string' ? proxy : { ...proxy, name: String(proxy.name) }));
-
-  const filteredRawProxies = originalProxies.filter((proxy) => {
-    const type = String(proxy.type ?? '').toLowerCase();
+  let cleaned = rawProxies.filter((p) => {
+    const type = String(p.type ?? '').toLowerCase();
     if (type === 'direct' || type === 'reject' || type === 'rematch') return false;
-
-    const matchableName = toMatchableName(proxy.name);
-
-    if (lowRateRegex?.test(matchableName) || highRateRegex?.test(matchableName)) return false;
-
-    if (!filterNonRegionProxiesEnabled) return true;
-
-    const isRegionProxy = getMatchedRegions(proxy.name).some((region) => activeRegionDefinitions.includes(region));
-
-    return isRegionProxy || !excludeFilter.test(matchableName);
+    if (enabled['过滤广告与到期提示节点'] && excludeNodePattern.test(p.name)) return false;
+    return true;
   });
 
-  const reservedProxyNames = new Set([
+  if (cleaned.length === 0) {
+    cleaned = rawProxies.filter((p) => {
+      const type = String(p.type ?? '').toLowerCase();
+      return type !== 'direct' && type !== 'reject' && type !== 'rematch';
+    });
+  }
+
+  const reserved = new Set([
     ...builtInReservedNames,
     ...customRoutes
       .filter((route) => route && typeof route.name === 'string' && Array.isArray(route.sets) && route.sets.length > 0)
       .map((route) => route.name),
   ]);
+
   const renameMap = new Map();
-  const normalizedProxies = [];
-  const rawNames = new Set();
-  const proxyNames = new Set();
+  const seenRaw = new Set();
+  const usedNames = new Set();
+  const normalized = [];
 
-  for (const rawProxy of filteredRawProxies) {
-    if (rawNames.has(rawProxy.name)) continue;
-    rawNames.add(rawProxy.name);
+  for (const raw of cleaned) {
+    if (seenRaw.has(raw.name)) continue;
+    seenRaw.add(raw.name);
 
-    let normalized = normalizeProxyName(rawProxy);
-    const baseName = normalized.name || '节点';
+    const baseName = raw.name;
     let candidate = baseName;
-    if (proxyNames.has(candidate) || reservedProxyNames.has(candidate)) {
+    if (usedNames.has(candidate) || reserved.has(candidate)) {
       let index = 2;
-      while (proxyNames.has(`${baseName} ${index}`) || reservedProxyNames.has(`${baseName} ${index}`)) index++;
+      while (usedNames.has(`${baseName} ${index}`) || reserved.has(`${baseName} ${index}`)) index++;
       candidate = `${baseName} ${index}`;
     }
-    if (candidate !== normalized.name) {
-      regionMatchCache.set(candidate, getMatchedRegions(rawProxy.name));
-      normalized = { ...normalized, name: candidate };
+    if (candidate !== raw.name) {
+      renameMap.set(raw.name, candidate);
     }
-    if (normalized.name !== rawProxy.name) {
-      renameMap.set(rawProxy.name, normalized.name);
-    }
-    proxyNames.add(normalized.name);
-    normalizedProxies.push(normalized);
+    usedNames.add(candidate);
+    normalized.push(candidate === raw.name ? raw : { ...raw, name: candidate });
   }
 
   const groupMembers = new Map(
     (Array.isArray(config['proxy-groups']) ? config['proxy-groups'] : [])
-      .filter((group) => group && group.name != null && Array.isArray(group.proxies))
-      .map((group) => [String(group.name), group.proxies.map(String)]),
+      .filter((g) => g && g.name != null && Array.isArray(g.proxies))
+      .map((g) => [String(g.name), g.proxies.map(String)]),
   );
-  let filteredProxies = normalizedProxies
-    .map((proxy) => fixDialerProxy(proxy, renameMap, proxyNames, groupMembers))
+
+  let valid = normalized
+    .map((p) => fixDialerProxy(p, renameMap, usedNames, groupMembers))
     .filter(Boolean);
-  for (; ;) {
-    const names = new Set(filteredProxies.map((proxy) => proxy.name));
-    const next = filteredProxies.filter((proxy) => !proxy['dialer-proxy'] || names.has(proxy['dialer-proxy']));
-    if (next.length === filteredProxies.length) break;
-    filteredProxies = next;
+
+  for (;;) {
+    const names = new Set(valid.map((p) => p.name));
+    const next = valid.filter((p) => !p['dialer-proxy'] || names.has(p['dialer-proxy']));
+    if (next.length === valid.length) break;
+    valid = next;
   }
 
-  if (!filteredProxies.length) {
-    throw new Error('配置文件中未找到任何代理节点');
-  }
-
-  const preferIpv6 = ruleOptionsEnable.优先连接IPv6节点;
-  return filteredProxies.map((proxy) => {
-    const type = String(proxy.type ?? '').toLowerCase();
+  return valid.map((p) => {
+    const type = String(p.type ?? '').toLowerCase();
     const needsUdp =
-      proxy.udp == null &&
+      p.udp == null &&
       ((udpOptionalProxyTypes.has(type) &&
-        !(type === 'masque' && String(proxy.network ?? '').toLowerCase() === 'h3-l4proxy')) ||
-        (type === 'snell' && Number(proxy.version) >= 3));
-    const needsIpv6 = preferIpv6 && proxy['ip-version'] !== 'ipv6-prefer';
-    if (!needsUdp && !needsIpv6) return proxy;
-    return {
-      ...proxy,
-      ...(needsUdp && { udp: true }),
-      ...(needsIpv6 && { 'ip-version': 'ipv6-prefer' }),
-    };
+        !(type === 'masque' && String(p.network ?? '').toLowerCase() === 'h3-l4proxy')) ||
+        (type === 'snell' && Number(p.version) >= 3));
+    return needsUdp ? { ...p, udp: true } : p;
   });
 }
 
-function prioritizeResidentialNodes(names) {
-  return names
-    .map((name, index) => ({
-      name,
-      index,
-      residential: residentialNodeRegex.test(toMatchableName(name)) ? 0 : 1,
-    }))
-    .sort((a, b) => a.residential - b.residential || a.index - b.index)
-    .map((item) => item.name);
-}
-
-function createRegionGroup(name, icon, proxies, userNodes) {
-  const generateRegionAutoSelectEnabled = ruleOptionsEnable.生成地区自动选择组 || ruleOptionsEnable.隐藏地区手动选择组;
-  const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏地区手动选择组;
-  const region = userNodes ? { 'x-region': name } : {};
-  const regionNodes = userNodes?.length ? { 'x-region-nodes': userNodes } : {};
-
-  if (generateRegionAutoSelectEnabled) {
-    const urlTestName = `${name}-自动选择`;
-    return [
-      {
-        ...urlTestBaseOption,
-        name: urlTestName,
-        ...region,
-        proxies,
-      },
-      {
-        ...selectBaseOption,
-        name,
-        icon,
-        ...region,
-        ...regionNodes,
-        proxies: [urlTestName, ...proxies],
-        hidden: hideManualSelectGroupEnabled,
-      },
-    ];
-  }
-  return [
-    {
-      ...selectBaseOption,
-      name,
-      icon,
-      ...region,
-      ...regionNodes,
-      proxies,
-      hidden: hideManualSelectGroupEnabled,
-    },
-  ];
-}
-
-function buildRegionGroups(filteredProxies) {
-  const generateRateGroupEnabled = ruleOptionsEnable.生成高低倍率组;
-
-  const regionGroups = Object.fromEntries(allRegionDefinitions.map(({ name }) => [name, []]));
-  const otherProxies = [];
-
-  for (const proxy of filteredProxies) {
-    const matchedRegions = getMatchedRegions(proxy.name);
-    const isRegionProxy = matchedRegions.some((region) => activeRegionDefinitions.includes(region));
-
-    for (const region of matchedRegions) {
-      regionGroups[region.name].push(proxy.name);
-    }
-
-    if (!isRegionProxy) {
-      otherProxies.push(proxy.name);
-    }
-  }
-
-  for (const name of Object.keys(regionGroups)) {
-    if (regionGroups[name].length > 1) {
-      regionGroups[name] = prioritizeResidentialNodes(regionGroups[name]);
-    }
-  }
-
-  const regionDefs = [
-    ...allRegionDefinitions.filter(
-      (r) => regionGroups[r.name].length > 0 && (generateRateGroupEnabled || !rateRegionDefinitions.includes(r)),
-    ),
-    ...(otherProxies.length > 0
-      ? [{ name: '其他节点', icon: `${iconBaseUrl}common/WorldMap.svg`, other: true }]
-      : []),
-  ];
-
-  return sortByGroupOrder(regionDefs).flatMap((r) =>
-    r.other
-      ? createRegionGroup(r.name, r.icon, prioritizeResidentialNodes(otherProxies))
-      : createRegionGroup(
-        r.name,
-        r.icon,
-        regionGroups[r.name],
-        activeRegionDefinitions.includes(r)
-          ? userNodeNames.filter((name) => Compatible_With_Bettbox.nodeRegions[name].includes(r.name))
-          : undefined,
-      ),
-  );
-}
-
-function buildCustomServices(reservedNames) {
-  const knownProviders = { ...baseRuleProviders };
-  for (const svc of serviceConfigs) Object.assign(knownProviders, svc.providers || {});
-  const providerByUrl = new Map(Object.entries(knownProviders).map(([name, provider]) => [provider.url, name]));
-  const services = [];
+function buildCustomRouteEntries(usedProxyNames, extraProviders) {
+  const reserved = new Set([...builtInReservedNames, ...usedProxyNames]);
+  const urlToName = new Map(Object.entries(ALL_RULE_PROVIDERS).map(([k, v]) => [v.url, k]));
+  const entries = [];
 
   for (const route of customRoutes) {
-    if (!route || typeof route.name !== 'string' || reservedNames.has(route.name) || !Array.isArray(route.sets)) continue;
+    if (!route || typeof route.name !== 'string' || reserved.has(route.name) || !Array.isArray(route.sets)) continue;
 
-    const providers = {};
     const rules = [];
-    const ipRules = [];
     for (const set of route.sets) {
       if (!set || typeof set.tag !== 'string') continue;
-
-      const ipcidr = set.type === 'geoip';
-      const kind = ipcidr ? 'geoip' : 'geosite';
+      const isIp = set.type === 'geoip';
+      const kind = isIp ? 'geoip' : 'geosite';
       const bundled = typeof set.url !== 'string';
       const url = bundled ? `${ruleSetBaseUrl}${kind}/${set.tag}.mrs` : set.url;
       const format = !bundled && ['yaml', 'text'].includes(set.format) ? set.format : 'mrs';
       const ext = format === 'text' ? 'list' : format;
-      let providerName = providerByUrl.get(url);
+
+      let providerName = urlToName.get(url);
       if (!providerName) {
-        providerName = ipcidr ? `${set.tag}_ip` : set.tag;
-        while (knownProviders[providerName]) providerName = `${providerName}_`;
-        knownProviders[providerName] = {
-          ...(ipcidr ? ruleProviderCommonIpcidr : ruleProviderCommonDomain),
-          url,
+        providerName = isIp ? `custom_${set.tag}_ip` : `custom_${set.tag}`;
+        while (ALL_RULE_PROVIDERS[providerName] || extraProviders[providerName]) {
+          providerName = `${providerName}_`;
+        }
+        extraProviders[providerName] = {
+          type: 'http',
+          behavior: isIp ? 'ipcidr' : 'domain',
           format,
+          interval: 86400,
+          url,
           path: `./ruleset/${kind}/${set.tag}.${ext}`,
           ...(bundled && { 'path-in-bundle': `geo/${kind}/${set.tag}.mrs` }),
         };
-        providerByUrl.set(url, providerName);
+        urlToName.set(url, providerName);
       }
-      providers[providerName] = knownProviders[providerName];
-      (ipcidr ? ipRules : rules).push(
-        ipcidr ? `RULE-SET,${providerName},${route.name},no-resolve` : `RULE-SET,${providerName},${route.name}`,
-      );
+      rules.push(isIp ? `RULE-SET,${providerName},${route.name},no-resolve` : `RULE-SET,${providerName},${route.name}`);
     }
-    if (!rules.length && !ipRules.length) continue;
 
-    reservedNames.add(route.name);
-    const reject = route.target === 'REJECT';
-    services.push({
+    if (rules.length === 0) continue;
+    reserved.add(route.name);
+    const isReject = route.target === 'REJECT';
+    entries.push({
       name: route.name,
-      baseOption: selectBaseOption,
-      custom: true,
-      direct: true,
-      reject,
-      ...(!reject && typeof route.target === 'string' && { defaultSelected: route.target }),
-      ...(typeof route.icon === 'string' && route.icon && { icon: route.icon }),
-      providers,
+      icon: typeof route.icon === 'string' && route.icon ? route.icon : `${iconBaseUrl}common/Proxy.svg`,
+      head: isReject
+        ? ['REJECT', 'DIRECT', '节点']
+        : route.target === 'DIRECT' || route.target === '直连'
+          ? ['DIRECT', '节点']
+          : ['节点', 'DIRECT'],
       rules,
-      ipRules,
     });
   }
 
-  return services;
+  return entries;
 }
 
-const groupOrderKeys = (() => {
-  if (!groupOrder.length) return null;
-
-  const serviceNames = serviceConfigs.map((svc) => svc.name);
-  const anchorIndex = serviceNames.indexOf('AdBlock');
-  serviceNames.splice(
-    anchorIndex < 0 ? serviceNames.length : anchorIndex,
-    0,
-    ...customRoutes.map((route) => route?.name).filter((name) => typeof name === 'string'),
-  );
-  const names = [...serviceNames, ...allRegionDefinitions.map((region) => region.name)];
-
-  const rank = new Map(groupOrder.map((name, index) => [name, index]));
-  const keys = new Map();
+function sortGroupsByOrder(groups) {
+  if (!groupOrder.length) return groups;
+  const rank = new Map(groupOrder.map((name, idx) => [name, idx]));
   let last = -1;
-  names.forEach((name, index) => {
-    const order = rank.get(name);
-    if (order !== undefined) last = order;
-    if (typeof name === 'string' && !keys.has(name)) keys.set(name, [order ?? last + 0.5, index]);
+  const keyed = groups.map((g, idx) => {
+    const r = rank.get(g.name);
+    if (r !== undefined) last = r;
+    return { g, idx, key: r ?? last + 0.5 };
   });
-
-  const serviceRanks = serviceNames
-    .map((name) => rank.get(name))
-    .filter((order) => order !== undefined);
-  const directOrder = rank.get('直连');
-  const directFallback = serviceRanks.length ? Math.max(...serviceRanks) + 0.75 : -0.25;
-  keys.set('直连', [directOrder ?? directFallback, names.length]);
-
-  const otherOrder = rank.get('其他节点');
-  keys.set('其他节点', [otherOrder ?? groupOrder.length, names.length + 1]);
-  return keys;
-})();
-
-function sortByGroupOrder(services) {
-  if (!groupOrderKeys) return services;
-
-  const keyOf = (name) =>
-    groupOrderKeys.get(name) ?? groupOrderKeys.get(name.replace(/-自动选择$/, '')) ?? [Infinity, Infinity];
-  return services
-    .map((svc, index) => ({ svc, index, key: keyOf(svc.name) }))
-    .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.index - b.index)
-    .map((entry) => entry.svc);
+  keyed.sort((a, b) => a.key - b.key || a.idx - b.idx);
+  return keyed.map((entry) => entry.g);
 }
 
-function sortRuleServices(services) {
-  if (services.length <= 1) return services;
-
-  const indexByName = new Map(services.map((svc, index) => [svc.name, index]));
-  const adj = Array.from({ length: services.length }, () => new Set());
-  const indegree = new Array(services.length).fill(0);
-
-  for (const dep of allRuleDeps) {
-    if (!Array.isArray(dep) || dep.length < 2) continue;
-    const from = indexByName.get(dep[0]);
-    const to = indexByName.get(dep[1]);
-    if (from === undefined || to === undefined || from === to || adj[from].has(to)) continue;
-    adj[from].add(to);
-    indegree[to]++;
-  }
-
-  const priority = Array.from({ length: services.length }, (_, index) => index);
-  for (let pass = 0; pass < services.length; pass++) {
-    let changed = false;
-    for (let u = 0; u < services.length; u++) {
-      for (const v of adj[u]) {
-        if (priority[v] < priority[u]) {
-          priority[u] = priority[v];
-          changed = true;
-        }
-      }
-    }
-    if (!changed) break;
-  }
-
-  const placed = new Array(services.length).fill(false);
-  const result = [];
-  for (let count = 0; count < services.length; count++) {
-    let next = -1;
-    for (let i = 0; i < services.length; i++) {
-      if (!placed[i] && indegree[i] === 0) {
-        if (next === -1 || priority[i] < priority[next]) next = i;
-      }
-    }
-    if (next === -1) {
-      for (let i = 0; i < services.length; i++) {
-        if (!placed[i] && (next === -1 || priority[i] < priority[next])) next = i;
-      }
-    }
-    placed[next] = true;
-    result.push(services[next]);
-    for (const target of adj[next]) {
-      indegree[target]--;
-    }
-  }
-  return result;
-}
-
-function buildFunctionalGroups(filteredProxies, generatedRegionGroups) {
-  const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
-  const addAllNodesToServiceGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
-  const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏地区手动选择组;
-
-  const functionalGroups = [];
-  const earlyRules = [];
-  const functionalRules = [];
-  const functionalProcessRules = [];
-  const functionalIpRules = [];
-  const priorityRules = [];
-  const dnsPolicyEntries = [];
-  const finalRuleProviders = { ...baseRuleProviders };
-
-  const allProxiesNames = filteredProxies.map((p) => p.name);
-  const groupNamesOfSelect = generatedRegionGroups.filter((g) => g.type === 'select').map((g) => g.name);
-  const baseGroupNames = baseGroups.filter((g) => ruleOptionsEnable[g.name]).map((g) => g.name);
-
-  if (minimalModeEnabled) {
-    const autoSelectGroupEnabled = ruleOptionsEnable.自动选择;
-
-    const adBlockService = ruleOptionsEnable.AdBlock ? serviceConfigs.find((svc) => svc.priority) : null;
-    const adBlockGroup = adBlockService && {
-      ...adBlockService.baseOption,
-      name: adBlockService.name,
-      icon: adBlockService.icon,
-      proxies: [...rejectGroupProxies],
-    };
-    if (adBlockService) {
-      priorityRules.push(...adBlockService.rules);
-      Object.assign(finalRuleProviders, adBlockService.providers);
-    }
-
-    const defaultGroup = {
-      ...selectBaseOption,
-      name: '默认代理',
-      proxies: [...allProxiesNames, ...(autoSelectGroupEnabled ? ['自动选择'] : [])],
-      icon: `${iconBaseUrl}common/Proxy.svg`,
-    };
-
-    const autoSelectGroup = {
-      ...urlTestBaseOption,
-      name: '自动选择',
-      proxies: allProxiesNames,
-      hidden: true,
-    };
-
-    const directGroup = {
-      ...selectBaseOption,
-      name: '直连',
-      url: directTestUrl,
-      'default-selected': '🇨🇳 直连 | IPv4优先',
-      proxies: directProxies.map((p) => p.name),
-      icon: `${iconBaseUrl}flag/China.svg`,
-      hidden: true,
-    };
-
-    return {
-      orderedGroups: [
-        defaultGroup,
-        ...(autoSelectGroupEnabled ? [autoSelectGroup] : []),
-        ...(adBlockGroup ? [adBlockGroup] : []),
-        directGroup,
-      ],
-      earlyRules: [],
-      functionalRules: [],
-      functionalProcessRules: [],
-      functionalIpRules: [],
-      priorityRules,
-      dnsPolicyEntries: [],
-      finalRuleProviders,
-      enabledGroupNames: new Set([
-        '默认代理',
-        '直连',
-        ...(autoSelectGroupEnabled ? ['自动选择'] : []),
-        ...(adBlockGroup ? ['AdBlock'] : []),
-      ]),
-    };
-  }
-
-  functionalGroups.push({
-    ...selectBaseOption,
-    name: '默认代理',
-    proxies: [...groupNamesOfSelect, ...baseGroupNames],
-    icon: `${iconBaseUrl}common/Proxy.svg`,
-  });
-
-  const reservedNames = new Set([
-    ...builtInReservedNames,
-    ...allProxiesNames,
-  ]);
-  const builtinServices = serviceConfigs.filter((svc) => ruleOptionsEnable[svc.name]);
-  const allServices = [...builtinServices];
-  const anchorIndex = allServices.findIndex((svc) => svc.name === 'AdBlock');
-  allServices.splice(anchorIndex < 0 ? allServices.length : anchorIndex, 0, ...buildCustomServices(reservedNames));
-  const orderedServices = sortByGroupOrder(allServices);
-
-  const priorityServices = sortRuleServices(orderedServices.filter((svc) => svc.priority || svc.reject));
-  const earlyServices = sortRuleServices(orderedServices.filter((svc) => !svc.priority && !svc.reject && svc.earlyStage));
-  const regularServices = sortRuleServices(orderedServices.filter((svc) => !svc.priority && !svc.reject && !svc.earlyStage));
-
-  const collectServiceRules = (svc, targetList) => {
-    if (svc.rules?.length) targetList.push(...svc.rules);
-    if (svc.processRules?.length) functionalProcessRules.push(...svc.processRules);
-    if (svc.ipRules?.length) functionalIpRules.push(...svc.ipRules);
-    Object.assign(finalRuleProviders, svc.providers || {});
-
-    if (!svc.reject && !svc.direct) {
-      const dnsServers = typeof svc.dnsServers === 'function' ? svc.dnsServers(svc.name) : policyDNS(svc.name);
-      if (svc.dnsDomains?.length) {
-        for (const domain of svc.dnsDomains) {
-          dnsPolicyEntries.push([domain, dnsServers]);
-        }
-      }
-      for (const rule of svc.rules || []) {
-        if (!rule.startsWith('RULE-SET,')) continue;
-        const provider = rule.split(',')[1];
-        if (provider && finalRuleProviders[provider]) {
-          dnsPolicyEntries.push([`rule-set:${provider}`, dnsServers]);
-        }
-      }
-    }
+function buildDnsConfig(enabled) {
+  const nameserverPolicy = {
+    '+.cable.auth.com,ocsp.apple.com,ocsp2.apple.com,valid.apple.com,crl.apple.com,certs.apple.com': [
+      'https://223.5.5.5/dns-query',
+    ],
   };
 
-  for (const svc of priorityServices) {
-    if (svc.preRules?.length) priorityRules.push(...svc.preRules);
-    collectServiceRules(svc, priorityRules);
-  }
-  for (const svc of earlyServices) {
-    if (svc.preRules?.length) earlyRules.push(...svc.preRules);
-  }
-  for (const svc of earlyServices) {
-    collectServiceRules(svc, earlyRules);
-  }
-  for (const svc of regularServices) {
-    if (svc.preRules?.length) functionalRules.push(...svc.preRules);
-    collectServiceRules(svc, functionalRules);
-  }
+  if (enabled['AI 加密 DoH 隔离']) {
+    const dohGoogle = ['https://8.8.8.8/dns-query'];
+    const dohCf1111 = ['https://1.1.1.1/dns-query'];
+    const dohCf1001 = ['https://1.0.0.1/dns-query'];
 
-  for (const svc of orderedServices) {
-    let groupProxies = [];
-    if (svc.includeAll) {
-      groupProxies = [...allProxiesNames];
-    } else if (svc.reject) {
-      groupProxies = [...rejectGroupProxies];
-    } else {
-      groupProxies = !addAllNodesToServiceGroupsEnabled
-        ? ['默认代理', ...baseGroupNames, ...groupNamesOfSelect, ...(svc.direct ? ['直连'] : [])]
-        : [
-          '默认代理',
-          ...baseGroupNames,
-          ...groupNamesOfSelect,
-          ...allProxiesNames,
-          ...(svc.direct ? ['直连'] : []),
-        ];
-    }
+    // 1. Claude 全家桶 & 验证/支付/风控遥测 -> 8.8.8.8 DoH（配合 respect-rules 走 Claude 组）
+    nameserverPolicy[
+      '+.anthropic.com,+.claude.ai,+.claude.com,+.clau.de,+.claudemcpclient.com,+.claudemcpcontent.com,+.claudeusercontent.com,+.antspace.dev,+.claudepages.dev,+.claude.site'
+    ] = dohGoogle;
+    nameserverPolicy[
+      '+.claude.new,+.claude.app,+.claude.dev,+.ant.dev,+.anthropic.team,+.claudeacademy.com,+.claudestudio.com,+.chatbotclaude.com,+.modelcontextprotocol.io'
+    ] = dohGoogle;
+    nameserverPolicy[
+      'servd-anthropic-website.b-cdn.net,anthropic.com.cdn.cloudflare.net,anthropic.auth0.com,anthropic-com.ghost.io,challenges.cloudflare.com,embedded-dashboards.metronome.com,cdn.usefathom.com'
+    ] = dohGoogle;
+    nameserverPolicy[
+      '+.hcaptcha.com,+.stripe.com,+.stripe.network,+.stripecdn.com,+.withpersona.com,+.frompersona.com,+.sift.com,+.siftscience.com'
+    ] = dohGoogle;
+    nameserverPolicy[
+      '+.sentry.io,+.sentry-cdn.com,+.statsigapi.net,+.statsig.com,+.statsigcdn.com,+.featuregates.org,+.featureassets.org,+.prodregistryv2.org,+.growthbook.io,+.segment.com,+.segment.io'
+    ] = dohGoogle;
+    nameserverPolicy[
+      '+.browser-intake-us5-datadoghq.com,+.datadog.pool.ntp.org,+.us5.datadoghq.com,browser-intake-us3-datadoghq.com,browser-intake-ap1-datadoghq.com,browser-intake-ap2-datadoghq.com,browser-intake-datadoghq.eu,browser-intake-ddog-gov.com'
+    ] = dohGoogle;
+    nameserverPolicy[
+      '+.intercom.com,+.intercom.io,+.intercomcdn.com,+.intercomcdn.eu,+.intercom-sheets.com,+.intercom-reporting.com,+.intercom.help,+.intercomassets.com'
+    ] = dohGoogle;
 
-    const defaultCandidates = Array.isArray(svc.defaultSelected)
-      ? svc.defaultSelected
-      : svc.defaultSelected !== undefined
-        ? [svc.defaultSelected]
-        : [];
-    const selected = defaultCandidates.find((name) => groupProxies.includes(name));
-    functionalGroups.push({
-      ...svc.baseOption,
-      name: svc.name,
-      ...(svc.icon && { icon: svc.icon }),
-      proxies: groupProxies,
-      ...(selected !== undefined && { 'default-selected': selected }),
-    });
+    // 2. Gemini / Antigravity / AI Studio / NotebookLM / Grok / ua5v.com -> 8.8.8.8 DoH
+    nameserverPolicy[
+      '+.antigravity.google,+.antigravity.goog,+.antigravity-unleash.goog,auth.cloud.goog,+.googleapis.com,+.clients6.google.com,+.clients.google.com,+.gemma.ai'
+    ] = dohGoogle;
+    nameserverPolicy[
+      '+.gemini.google.com,+.gemini.google,gemini.gstatic.com,+.ai.studio,+.aistudio.google.com,ai.google.dev,makersuite.google.com,bard.google.com,+.deepmind.com,+.deepmind.google,+.generativeai.google'
+    ] = dohGoogle;
+    nameserverPolicy[
+      '+.notebooklm.google.com,+.notebooklm.google,+.notebook.google.com,+.notebook.google,+.jules.google,+.jules.google.com,+.labs.google,+.labs.google.com,+.flow.google,+.flow.google.com,+.opal.google,+.opal.google.com,stitch.withgoogle.com'
+    ] = dohGoogle;
+    nameserverPolicy[
+      '+.grok.com,+.x.ai,+.grok.x.com,+.grokbot.com,+.grokipedia.com,+.ua5v.com,+.pub.3gppnetwork.org'
+    ] = dohGoogle;
+
+    // 3. Muse / Meta AI 全家桶 -> 8.8.8.8 DoH
+    nameserverPolicy[
+      '+.muse.ai,+.meta.ai,+.metaaivm.com,+.metaaiusercontent.com,+.multimango.com,+.llama.com,+.atmeta.com,+.meta.com,+.facebook.com,+.fbcdn.net,+.cdninstagram.com,+.threads.net,+.threads.com'
+    ] = dohGoogle;
+
+    // 4. Apple Intelligence & Private Cloud Relay -> 1.0.0.1 DoH（配合 respect-rules 走 Apple AI 组）
+    nameserverPolicy[
+      '+.guzzoni.apple.com,guzzoni-apple-com.v.aaplimg.com,+.smoot.apple.com,+.apple-relay.apple.com,+.apple-relay.cloudflare.com,+.apple-relay.fastly-edge.com,+.apple-relay.akamaized.net,+.apple-relay.mask.apple-dns.net'
+    ] = dohCf1001;
+    nameserverPolicy[
+      'cp4.cloudflare.com,cp10.cloudflare.com,apple-carry-relay.cloudflare.com,+.issuer.apple.com,+.ropes.apple.com,mask.icloud.com,mask-h2.icloud.com,mask-api.icloud.com,mask.apple-dns.net,mask-t.apple-dns.net,mask-api.fe.apple-dns.net,mask-api.fe2.apple-dns.net'
+    ] = dohCf1001;
+    nameserverPolicy[
+      '+.app.apple.com,+.gateway.icloud.com,gspe1-ssl.ls.apple.com,gdmf.apple.com,gdmf-ados.apple.com,mesu.apple.com'
+    ] = dohCf1001;
+
+    // 5. ChatGPT 全家桶 -> 1.1.1.1 DoH（配合 respect-rules 走 ChatGPT 组）
+    nameserverPolicy[
+      '+.openai.com,+.chatgpt.com,+.chat.com,+.sora.com,+.oaistatic.com,+.oaiusercontent.com,+.crixet.com,+.chatgpt.site,+.openai.org,+.oaistatsig.com,+.openaimerge.com,+.chatgpt-staging.com,+.ai.com'
+    ] = dohCf1111;
+    nameserverPolicy[
+      '+.openai.com.cdn.cloudflare.net,openaiassets.blob.core.windows.net,openai.qualtrics.com,o33249.ingest.sentry.io,o33249.ingest.us.sentry.io,+.browser-intake-datadoghq.com'
+    ] = dohCf1111;
   }
-
-  const directGroup = {
-    ...selectBaseOption,
-    name: '直连',
-    url: directTestUrl,
-    'default-selected': '🇨🇳 直连 | IPv4优先',
-    proxies: directProxies.map((p) => p.name),
-    icon: `${iconBaseUrl}flag/China.svg`,
-    hidden: hideManualSelectGroupEnabled,
-  };
-
-  const [defaultGroup, ...serviceGroups] = functionalGroups;
-  const orderedGroups = [
-    defaultGroup,
-    ...sortByGroupOrder([
-      ...serviceGroups,
-      directGroup,
-      ...generatedRegionGroups,
-    ]),
-  ];
 
   return {
-    orderedGroups,
-    earlyRules,
-    functionalRules,
-    functionalProcessRules,
-    functionalIpRules,
-    priorityRules,
-    dnsPolicyEntries,
-    finalRuleProviders,
-    enabledGroupNames: new Set(orderedGroups.map((g) => g.name)),
-  };
-}
-
-const commonDnsList = [
-  '223.5.5.5',
-  '223.6.6.6',
-  '2400:3200::1',
-  '2400:3200:baba::1',
-  'alidns',
-
-  '119.29.29.29',
-  '119.28.28.28',
-  '182.254.116.116',
-  '182.254.118.118',
-  '1.12.12.12',
-  '120.53.53.53',
-  '2402:4e00::',
-  '2402:4e00:1::',
-  'doh.pub',
-  'dot.pub',
-  'dns.pub',
-  'dnspod',
-
-  '114.114.114.114',
-  '114.114.115.115',
-  '114.114.114.119',
-  '114.114.115.119',
-  '114.114.114.110',
-  '114.114.115.110',
-
-  '180.76.76.76',
-  '2400:da00::6666',
-  'dns.baidu',
-
-  '1.2.4.8',
-  '210.2.4.8',
-  '2001:dc7:1000::1',
-  'cnnic',
-
-  '101.226.4.6',
-  '218.30.118.6',
-  '123.125.81.6',
-  '140.207.198.6',
-  '2400:8800:1::6',
-  '2400:8800:2::6',
-  'doh.360',
-  'dot.360',
-  'dns.360',
-
-  '180.184.1.1',
-  '180.184.2.2',
-
-  '117.50.11.11',
-  '117.50.22.22',
-  '52.80.66.66',
-  '117.50.10.10',
-  '52.80.52.52',
-  '117.50.60.30',
-  '52.80.60.30',
-  '2400:7fc0:849e:200::4',
-  '2404:c2c0:85d8:901::4',
-  '2400:7fc0:849e:200::8',
-  '2404:c2c0:85d8:901::8',
-  'onedns.net',
-
-  '101.6.6.6',
-  '2001:da8::666',
-  '2402:f000:1:416:101:6:6:6',
-  'tuna.tsinghua',
-
-  '101.101.101.101',
-  '101.102.103.104',
-  '2001:de4::101',
-  '2001:de4::102',
-  'twnic',
-
-  '240c::6666',
-  '240c::6644',
-
-  '202.141.162.123',
-  '202.141.178.13',
-
-  '1.1.1.1',
-  '1.0.0.1',
-  '1.1.1.2',
-  '1.0.0.2',
-  '1.1.1.3',
-  '1.0.0.3',
-  '2606:4700:4700::1111',
-  '2606:4700:4700::1001',
-  '2606:4700:4700::1112',
-  '2606:4700:4700::1002',
-  '2606:4700:4700::1113',
-  '2606:4700:4700::1003',
-  'dns.cloudflare',
-  'cloudflare-dns',
-  'one.one.one.one',
-
-  '8.8.8.8',
-  '8.8.4.4',
-  '2001:4860:4860::8888',
-  '2001:4860:4860::8844',
-  '2001:4860:4860::6464',
-  '2001:4860:4860::64',
-  'dns.google',
-
-  '9.9.9.9',
-  '9.9.9.10',
-  '9.9.9.11',
-  '149.112.112.112',
-  '149.112.112.9',
-  '149.112.112.10',
-  '149.112.112.11',
-  '2620:fe::fe',
-  '2620:fe::9',
-  '2620:fe::fe:9',
-  '2620:fe::10',
-  '2620:fe::fe:10',
-  '2620:fe::11',
-  '2620:fe::fe:11',
-  'quad9',
-
-  '208.67.222.222',
-  '208.67.220.220',
-  '208.67.222.123',
-  '208.67.220.123',
-  '2620:119:35::35',
-  '2620:119:53::53',
-  '2620:119:35::123',
-  '2620:119:53::123',
-  '2620:119:fc::2',
-  '2620:119:fc::3',
-  '2620:119:fc::4',
-  'opendns',
-
-  '94.140.14.14',
-  '94.140.15.15',
-  '94.140.14.15',
-  '94.140.15.16',
-  '94.140.14.140',
-  '94.140.14.141',
-  '2a10:50c0::ad1:ff',
-  '2a10:50c0::ad2:ff',
-  '2a10:50c0::bad1:ff',
-  '2a10:50c0::bad2:ff',
-  '2a10:50c0::1:ff',
-  '2a10:50c0::2:ff',
-  'adguard',
-
-  '76.76.2.0',
-  '76.76.10.0',
-  '76.76.2.11',
-  '2606:1a40::',
-  '2606:1a40:1::',
-  '2606:1a40::11',
-  'controld',
-
-  '76.76.19.19',
-  '76.223.122.150',
-
-  '185.228.168.9',
-  '185.228.169.9',
-  '185.228.168.10',
-  '185.228.169.11',
-  '185.228.168.168',
-  '185.228.169.168',
-  '2a0d:2a00:1::2',
-  '2a0d:2a00:2::2',
-  '2a0d:2a00:1::',
-  '2a0d:2a00:2::',
-  '2a0d:2a00:1::1',
-  '2a0d:2a00:2::1',
-  'cleanbrowsing',
-
-  '77.88.8.8',
-  '77.88.8.1',
-  '77.88.8.88',
-  '77.88.8.2',
-  '77.88.8.7',
-  '77.88.8.3',
-  '2a02:6b8::feed:0ff',
-  '2a02:6b8:0:1::feed:0ff',
-  '2a02:6b8::feed:bad',
-  '2a02:6b8:0:1::feed:bad',
-  '2a02:6b8::feed:a11',
-  '2a02:6b8:0:1::feed:a11',
-  'yandex',
-
-  '156.154.70.1',
-  '156.154.71.1',
-  '156.154.70.2',
-  '156.154.71.2',
-  '2610:a1:1018::1',
-  '2610:a1:1019::1',
-
-  '194.242.2.2',
-  '194.242.2.3',
-  '194.242.2.4',
-  '194.242.2.5',
-  '194.242.2.6',
-  '194.242.2.9',
-  '2a07:e340::2',
-  '2a07:e340::3',
-  '2a07:e340::4',
-  '2a07:e340::5',
-  '2a07:e340::6',
-  '2a07:e340::9',
-  'mullvad',
-
-  '74.82.42.42',
-  '2001:470:20::2',
-
-  '185.222.222.222',
-  '45.11.45.11',
-  '2a09::',
-  '2a11::',
-  'dns.sb',
-
-  'nextdns',
-  'dns.apple',
-];
-
-const commonDnsIps = new Set(commonDnsList.filter(isIpAddress).map(canonicalIp));
-const commonDnsKeywords = commonDnsList.filter((dns) => !isIpAddress(dns));
-
-function canonicalIp(ip) {
-  if (!ip.includes(':')) return ip;
-  const halves = ip.split('::');
-  if (halves.length > 2) return ip;
-  const head = halves[0] ? halves[0].split(':') : [];
-  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
-  const fill = 8 - head.length - tail.length;
-  if (halves.length === 2 ? fill < 1 : fill !== 0) return ip;
-  const groups = [...head, ...Array(halves.length === 2 ? fill : 0).fill('0'), ...tail];
-  if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return ip;
-  const parts = groups.map((group) => parseInt(group, 16).toString(16));
-  let bestStart = -1;
-  let bestLength = 1;
-  for (let i = 0; i < 8; ) {
-    if (parts[i] !== '0') {
-      i++;
-      continue;
-    }
-    let j = i;
-    while (j < 8 && parts[j] === '0') j++;
-    if (j - i > bestLength) {
-      bestStart = i;
-      bestLength = j - i;
-    }
-    i = j;
-  }
-  if (bestStart < 0) return parts.join(':');
-  return `${parts.slice(0, bestStart).join(':')}::${parts.slice(bestStart + bestLength).join(':')}`;
-}
-
-function dnsHost(dns) {
-  let host = dns.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split(/[/?#]/, 1)[0];
-  host = host.slice(host.lastIndexOf('@') + 1);
-  const bracketed = host.match(/^\[([^\]]*)\]/);
-  if (bracketed) return bracketed[1];
-  return host.indexOf(':') === host.lastIndexOf(':') ? host.split(':')[0] : host;
-}
-
-const chinaDNS = ['https://223.5.5.5/dns-query#DIRECT', 'https://doh.pub/dns-query#DIRECT'];
-const douyinDNS = ['180.184.1.1#DIRECT', '180.184.2.2#DIRECT'];
-const policyDNS = (group) => [`https://8.8.8.8/dns-query#${group}`, `https://1.1.1.1/dns-query#${group}`];
-const foreignDNS = policyDNS('默认代理');
-const defaultDNS = ['223.6.6.6#DIRECT', '119.29.29.29#DIRECT'];
-const proxyServerDNS = [
-  'https://223.5.5.5/dns-query#DIRECT',
-  'https://doh.pub/dns-query#DIRECT',
-];
-
-const snifferConfig = {
-  enable: true,
-  'force-dns-mapping': true,
-  'parse-pure-ip': true,
-  'override-destination': true,
-  sniff: {
-    HTTP: {
-      ports: ['80', '8080-8880'],
-    },
-    TLS: {
-      ports: ['443', '8443'],
-    },
-    QUIC: {
-      ports: ['443', '8443'],
-    },
-  },
-  'skip-domain': [
-    'Mijia Cloud',
-    '+.push.apple.com',
-    '+.cable.auth.com',
-  ],
-  'skip-dst-address': [
-    '91.105.192.0/23',
-    '91.108.4.0/22',
-    '91.108.8.0/21',
-    '91.108.16.0/21',
-    '91.108.56.0/22',
-    '95.161.64.0/20',
-    '149.154.160.0/20',
-    '185.76.151.0/24',
-    '194.221.250.50/32',
-    '2001:67c:4e0::/44',
-    '2001:b28:f230::/44',
-    '2a0a:f280::/29',
-    '127.0.0.0/8',
-    '10.0.0.0/8',
-    '172.16.0.0/12',
-    '192.168.0.0/16',
-    '100.64.0.0/10',
-    '169.254.0.0/16',
-    '::1/128',
-    'fc00::/7',
-    'fe80::/10',
-  ],
-};
-
-function hostSpecificity(pattern) {
-  if (pattern.startsWith('+.')) return 2;
-  if (pattern.startsWith('.')) return 1;
-  if (pattern.includes('*')) return 0;
-  return 3;
-}
-
-function matchDomainPattern(pattern, domains) {
-  pattern = pattern.toLowerCase();
-
-  if (!pattern.includes('*') && !pattern.startsWith('+.') && !pattern.startsWith('.')) {
-    return typeof domains === 'string'
-      ? domains.toLowerCase() === pattern
-      : [...domains].some((d) => d.toLowerCase() === pattern);
-  }
-
-  const domainList = typeof domains === 'string' ? [domains.toLowerCase()] : [...domains].map((d) => d.toLowerCase());
-
-  if (pattern.startsWith('+.')) {
-    const suffix = pattern.slice(2);
-    return domainList.some((domain) => domain === suffix || domain.endsWith(`.${suffix}`));
-  }
-
-  if (pattern.startsWith('.')) {
-    const suffix = pattern.slice(1);
-    return domainList.some((domain) => domain !== suffix && domain.endsWith(`.${suffix}`));
-  }
-
-  const patternParts = pattern.split('.');
-  return domainList.some((domain) => {
-    const domainParts = domain.split('.');
-    return (
-      patternParts.length === domainParts.length &&
-      patternParts.every((part, index) => part === '*' || part === domainParts[index])
-    );
-  });
-}
-
-function createDomainMatcher(domains) {
-  const exact = new Set();
-  const suffixes = new Set();
-  const properSuffixes = new Set();
-  const splitDomains = [];
-
-  for (const raw of domains) {
-    const domain = raw.toLowerCase();
-    if (exact.has(domain)) continue;
-    exact.add(domain);
-    const parts = domain.split('.');
-    splitDomains.push(parts);
-    suffixes.add(domain);
-    for (let i = 1; i < parts.length; i++) {
-      const suffix = parts.slice(i).join('.');
-      suffixes.add(suffix);
-      properSuffixes.add(suffix);
-    }
-  }
-
-  let wildcardIndex = null;
-  const candidatesOf = (key) => {
-    if (!wildcardIndex) {
-      wildcardIndex = new Map();
-      for (const parts of splitDomains) {
-        for (let i = 0; i <= parts.length; i++) {
-          const indexKey = `${parts.length}:${parts.slice(i).join('.')}`;
-          const list = wildcardIndex.get(indexKey);
-          if (list) list.push(parts);
-          else wildcardIndex.set(indexKey, [parts]);
-        }
-      }
-    }
-    return wildcardIndex.get(key) || [];
-  };
-
-  return (rawPattern) => {
-    const pattern = String(rawPattern).toLowerCase();
-    if (pattern.startsWith('+.')) return suffixes.has(pattern.slice(2));
-    if (pattern.startsWith('.')) return properSuffixes.has(pattern.slice(1));
-    if (!pattern.includes('*')) return exact.has(pattern);
-
-    const patternParts = pattern.split('.');
-    const key = `${patternParts.length}:${patternParts.slice(patternParts.lastIndexOf('*') + 1).join('.')}`;
-    return candidatesOf(key).some((parts) =>
-      patternParts.every((part, index) => part === '*' || part === parts[index]),
-    );
-  };
-}
-
-function createHostFinder(hostEntries) {
-  const exact = new Map();
-  const plus = new Map();
-  const dot = new Map();
-  const wildcards = [];
-
-  hostEntries.forEach((entry, index) => {
-    const pattern = entry[0].toLowerCase();
-    const level = hostSpecificity(pattern);
-    if (level === 0) {
-      wildcards.push(entry);
-      return;
-    }
-    const [map, key] = level === 3 ? [exact, pattern] : level === 2 ? [plus, pattern.slice(2)] : [dot, pattern.slice(1)];
-    if (!map.has(key)) map.set(key, { entry, index });
-  });
-
-  const firstOf = (map, keys) => {
-    let found = null;
-    for (const key of keys) {
-      const item = map.get(key);
-      if (item && (!found || item.index < found.index)) found = item;
-    }
-    return found?.entry;
-  };
-
-  return (domain) => {
-    const exactEntry = exact.get(domain)?.entry;
-    if (exactEntry) return exactEntry;
-
-    const parts = domain.split('.');
-    const suffixes = parts.map((_, i) => parts.slice(i).join('.'));
-    return (
-      firstOf(plus, suffixes) ??
-      firstOf(dot, suffixes.slice(1)) ??
-      wildcards.find(([pattern]) => matchDomainPattern(pattern, domain))
-    );
-  };
-}
-
-function applyHostsToProxies(proxies, hosts) {
-  if (!hosts || typeof hosts !== 'object') return proxies;
-
-  const hostEntries = Object.entries(hosts)
-    .filter(
-      ([, value]) => (typeof value === 'string' && value.length > 0) || (Array.isArray(value) && value.length > 0),
-    )
-    .sort((a, b) => hostSpecificity(b[0]) - hostSpecificity(a[0]));
-
-  if (hostEntries.length === 0) return proxies;
-
-  const targetOf = (value) => {
-    if (Array.isArray(value)) value = value.find((v) => typeof v === 'string' && v.length > 0);
-    return typeof value === 'string' && value.length > 0 ? value : null;
-  };
-
-  const findHost = createHostFinder(hostEntries);
-  const resolveCache = new Map();
-  const resolve = (server) => {
-    const cached = resolveCache.get(server);
-    if (cached !== undefined) return cached;
-
-    const seen = new Set();
-    let current = server.toLowerCase();
-    let result = server;
-    while (!seen.has(current)) {
-      seen.add(current);
-      const entry = findHost(current);
-      const target = entry && targetOf(entry[1]);
-      if (!target) break;
-      result = target;
-      current = target.toLowerCase();
-    }
-    resolveCache.set(server, result);
-    return result;
-  };
-
-  return proxies.map((proxy) => {
-    if (typeof proxy.server !== 'string') return proxy;
-    const server = resolve(proxy.server);
-    return server === proxy.server ? proxy : { ...proxy, server };
-  });
-}
-
-function stripDnsSuffix(dns) {
-  const str = String(dns);
-  const hashIndex = str.indexOf('#');
-  if (hashIndex === -1) return str;
-
-  const prefix = str.slice(0, hashIndex).trim();
-  const suffix = str
-    .slice(hashIndex + 1)
-    .toLowerCase()
-    .trim();
-
-  if (suffix.includes('direct') || suffix.includes('直连')) return `${prefix}#DIRECT`;
-
-  return prefix;
-}
-
-function isIpAddress(server) {
-  return /^\d{1,3}(\.\d{1,3}){3}$/.test(server) || server.includes(':');
-}
-
-function simplifyDomainPolicy(policy) {
-  const groups = Map.groupBy(
-    Object.entries(policy).map(([domain, dns]) => ({
-      domain,
-      dns,
-      dnsKey: JSON.stringify(Array.isArray(dns) ? dns.toSorted() : dns),
-    })),
-    ({ domain }) => {
-      const parts = domain.split('.');
-      return domain.startsWith('+.') || domain.startsWith('.') || domain.includes('*') || parts.length < 3
-        ? `keep:${domain}`
-        : parts.slice(-2).join('.');
-    },
-  );
-
-  const result = {};
-
-  for (const [suffix, domains] of groups) {
-    const firstDnsKey = domains[0].dnsKey;
-    const sameDns = domains.every(({ dnsKey }) => dnsKey === firstDnsKey);
-
-    if (domains.length >= 2 && sameDns) {
-      result[`+.${suffix}`] = domains[0].dns;
-    } else {
-      for (const { domain, dns } of domains) {
-        result[domain] = dns;
-      }
-    }
-  }
-
-  return result;
-}
-
-function buildDnsAndHostsConfig(config, filteredProxies, dnsPolicyEntries) {
-  const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
-  const originalDnsConfig = config.dns || {};
-
-  const listenMatch =
-    typeof originalDnsConfig.listen === 'string'
-      ? originalDnsConfig.listen.trim().toLowerCase().match(/^(?:\[([^\]]*)\]|([^:]*)):(\d+)$/)
-      : null;
-  const listenHost = listenMatch ? canonicalIp(listenMatch[1] ?? listenMatch[2]) : '';
-  const listenPort = listenMatch?.[3] ?? '';
-  const isLoopbackHost = (host) => host === '127.0.0.1' || host === '::1' || host === 'localhost';
-  const isListenDns = (dns) => {
-    if (!listenPort || dns == null) return false;
-    const raw = String(dns).trim().toLowerCase().split('#', 1)[0].trim();
-    const m = raw.match(/^(?:(udp|tcp):\/\/)?(?:[^/?#@]*@)?(?:\[([^\]]*)\]|([^:/?#]+))(?::(\d+))?(?:[/?]|$)/);
-    if (!m || (m[4] || '53') !== listenPort) return false;
-    const host = canonicalIp(m[2] ?? m[3]);
-    return (
-      host === listenHost ||
-      (isLoopbackHost(host) &&
-        (listenHost === '' || listenHost === '0.0.0.0' || listenHost === '::' || isLoopbackHost(listenHost)))
-    );
-  };
-
-  const proxyServerNameservers = originalDnsConfig['proxy-server-nameserver'] || [];
-  const proxyPolicyValues = Object.values(originalDnsConfig['proxy-server-nameserver-policy'] || {}).flat();
-
-  const shouldRewriteByHosts = [...proxyServerNameservers, ...proxyPolicyValues].some(isListenDns);
-  const mappedProxies = shouldRewriteByHosts ? applyHostsToProxies(filteredProxies, config.hosts) : filteredProxies;
-
-  const proxyDomains = new Set(
-    mappedProxies
-      .filter((proxy) => typeof proxy.server === 'string')
-      .map((proxy) => proxy.server.toLowerCase())
-      .filter((server) => !isIpAddress(server)),
-  );
-
-  const matchProxyDomain = createDomainMatcher(proxyDomains);
-
-  const isCommonDns = (dns) => {
-    const value = String(dns).trim().toLowerCase();
-    if (value === 'system' || value === 'system://') return true;
-
-    const host = dnsHost(value);
-    return commonDnsIps.has(canonicalIp(host)) || commonDnsKeywords.some((keyword) => host.includes(keyword));
-  };
-
-  const privateDNS = [
-    ...new Set(
-      [...(originalDnsConfig.nameserver || []), ...proxyServerNameservers]
-        .map(stripDnsSuffix)
-        .filter((dns) => dns.length > 0 && !isCommonDns(dns) && !isListenDns(dns)),
-    ),
-  ];
-
-  const matchedProxyPolicy = {};
-  for (const [domain, dns] of Object.entries({
-    ...originalDnsConfig['nameserver-policy'],
-    ...originalDnsConfig['proxy-server-nameserver-policy'],
-  })) {
-    if (!matchProxyDomain(domain) || dns == null) continue;
-
-    const stripedDns = Array.isArray(dns)
-      ? dns.map(stripDnsSuffix).filter((d) => d.length > 0 && !isListenDns(d))
-      : stripDnsSuffix(dns);
-    if (Array.isArray(stripedDns) ? stripedDns.length === 0 : !stripedDns || isListenDns(stripedDns)) continue;
-
-    matchedProxyPolicy[domain] = stripedDns;
-  }
-
-  if (privateDNS.length > 0) {
-    const coveredPatterns = Object.keys(matchedProxyPolicy);
-    for (const domain of proxyDomains) {
-      if (!coveredPatterns.some((pattern) => matchDomainPattern(pattern, domain))) {
-        matchedProxyPolicy[domain] = privateDNS;
-      }
-    }
-  }
-
-  const matchedPolicyDomains = Object.keys(matchedProxyPolicy);
-  const proxyServerPolicy =
-    proxyDomains.size === matchedPolicyDomains.length &&
-      matchedPolicyDomains.every((domain) => proxyDomains.has(domain.toLowerCase()))
-      ? simplifyDomainPolicy(matchedProxyPolicy)
-      : matchedProxyPolicy;
-
-  const originalFakeIpFilter = originalDnsConfig['fake-ip-filter'] || [];
-  const proxyFakeIpFilter = originalFakeIpFilter.filter(matchProxyDomain);
-
-  // 独立 DoH 出口隔离：Passkey、各 AI 独立策略组、Wi-Fi Calling、国内白名单清晰分流
-  const nameserverPolicy = {
-    '*': 'system',
-    'rule-set:private': 'system',
-    '+.cable.auth.com': chinaDNS,
-    '+.ua5v.com': ['https://8.8.8.8/dns-query#默认代理', 'tcp://8.8.8.8#默认代理'],
-    '+.pub.3gppnetwork.org': ['https://8.8.8.8/dns-query#默认代理'],
-    'rule-set:douyin': douyinDNS,
-  };
-
-  for (const [key, servers] of dnsPolicyEntries) {
-    nameserverPolicy[key] ??= servers;
-  }
-
-  nameserverPolicy[`rule-set:${[...new Set(directDnsRuleProviders)].join(',')}`] = chinaDNS;
-
-  const dns = {
     enable: true,
     ipv6: false,
-    'cache-algorithm': 'arc',
-    'default-nameserver': defaultDNS,
+    'prefer-h3': false,
+    'respect-rules': true,
+    'use-hosts': true,
     'enhanced-mode': 'fake-ip',
+    'fake-ip-range': '198.18.0.1/16',
     'fake-ip-filter': [
-      '*',
+      '*.lan',
+      '*.local',
+      'localhost.ptlogin2.qq.com',
       '+.cable.auth.com',
-      'rule-set:cn',
-      ...directDnsRuleProviders.filter((p) => p !== 'cn').map((provider) => `rule-set:${provider}`),
-      'rule-set:private',
-      'rule-set:fakeip_filter',
-      'rule-set:connectcheck',
-      ...(minimalModeEnabled ? [] : ruleOptionsEnable.FCM ? ['rule-set:googlefcm'] : []),
-      ...proxyFakeIpFilter,
+      'captive.apple.com',
+      'ocsp.apple.com',
+      'ocsp2.apple.com',
+      'valid.apple.com',
+      'crl.apple.com',
+      'certs.apple.com',
+      'stun.*.*.*',
+      'stun.*.*',
+      '+.stun.*',
+      'time.*.com',
+      'time.*.gov',
+      'time.*.edu.cn',
+      'time.*.apple.com',
+      'ntp.*.com',
+      '*.ntp.org.cn',
+      'pool.ntp.org',
+      '*.msftconnecttest.com',
+      '*.msftncsi.com',
     ],
-    'fake-ip-range': '198.18.0.1/15',
-    'fake-ip-range6': '2001:2::1/48',
-    nameserver: foreignDNS,
+    'default-nameserver': ['223.5.5.5', '119.29.29.29'],
+    'proxy-server-nameserver': ['https://223.5.5.5/dns-query', 'https://doh.pub/dns-query'],
+    'direct-nameserver': ['https://223.5.5.5/dns-query', 'https://doh.pub/dns-query'],
+    nameserver: ['https://223.5.5.5/dns-query', 'https://doh.pub/dns-query'],
+    fallback: ['https://cloudflare-dns.com/dns-query', 'https://dns.google/dns-query'],
+    'fallback-filter': {
+      geoip: true,
+      'geoip-code': 'CN',
+      ipcidr: ['240.0.0.0/4', '0.0.0.0/32'],
+    },
     'nameserver-policy': nameserverPolicy,
-    'proxy-server-nameserver': proxyServerDNS,
-    'direct-nameserver': chinaDNS,
-    'direct-nameserver-follow-policy': true,
-    ...(Object.keys(proxyServerPolicy).length > 0 && {
-      'proxy-server-nameserver-policy': proxyServerPolicy,
-    }),
+  };
+}
+
+/**
+ * 主入口：生成 1:1 妙妙屋 / 白名单怼怼好宝贝扁平直达 Mihomo 配置
+ */
+function main(config) {
+  const enabled = { ...ruleOptionsEnable };
+  const proxies = prepareProxies(config, enabled);
+  const allProxyNames = proxies.map((p) => p.name);
+
+  const rawProviders =
+    config['proxy-providers'] && typeof config['proxy-providers'] === 'object'
+      ? config['proxy-providers']
+      : null;
+  const proxyProviderNames = rawProviders ? Object.keys(rawProviders) : [];
+  const hasProvidersOnly = allProxyNames.length === 0 && proxyProviderNames.length > 0;
+
+  if (allProxyNames.length === 0 && !hasProvidersOnly) {
+    throw new Error('配置文件中未找到任何代理节点');
+  }
+
+  function makeSelectGroup(name, headList, icon) {
+    const proxiesList = dedupe([...headList, ...allProxyNames]);
+    const group = {
+      name,
+      type: 'select',
+      icon,
+      proxies: proxiesList.length > 0 ? proxiesList : ['DIRECT'],
+    };
+    if (hasProvidersOnly) {
+      group.use = proxyProviderNames;
+    }
+    return group;
+  }
+
+  // 1. 构造扁平直达策略组：顶部「节点」+ 22 个业务组 + 自定义分流 + 底部「漏网之鱼」（无任何地区/测速套娃组）
+  const extraProviders = {};
+  const customEntries = buildCustomRouteEntries(allProxyNames, extraProviders);
+
+  const mainGroup = {
+    name: '节点',
+    type: 'select',
+    icon: `${iconBaseUrl}common/Airport.svg`,
+    proxies: dedupe([...allProxyNames, 'DIRECT']),
+    ...(hasProvidersOnly && { use: proxyProviderNames }),
   };
 
-  const proxyHosts = Object.fromEntries(
-    Object.entries(config.hosts && typeof config.hosts === 'object' ? config.hosts : {}).filter(
-      ([pattern, value]) =>
-        ((typeof value === 'string' && value.length > 0) || (Array.isArray(value) && value.length > 0)) &&
-        matchProxyDomain(pattern),
-    ),
-  );
+  const middleGroups = sortGroupsByOrder([
+    ...serviceConfigs
+      .filter((svc) => enabled[svc.name])
+      .map((svc) => makeSelectGroup(svc.name, svc.head, svc.icon)),
+    ...customEntries.map((entry) => makeSelectGroup(entry.name, entry.head, entry.icon)),
+  ]);
 
+  const finalGroup = makeSelectGroup('漏网之鱼', ['节点', 'DIRECT'], `${iconBaseUrl}common/Final.svg`);
+
+  const proxyGroups = [mainGroup, ...middleGroups, finalGroup];
+
+  // 2. 组装 1:1 妙妙屋白名单与防风控分流规则
+  const policyOf = (name) => (enabled[name] ? name : '节点');
+  const pClaude = policyOf('Claude');
+  const pChatGPT = policyOf('ChatGPT');
+  const pGemini = policyOf('Gemini & Agent');
+  const pAppleAI = policyOf('Apple AI');
+  const pApple = policyOf('Apple');
+  const pGoogle = policyOf('Google');
+  const pGitHub = policyOf('GitHub');
+  const pTelegram = policyOf('Telegram');
+  const pTwitter = policyOf('Twitter');
+  const pMeta = policyOf('Meta');
+  const pTikTok = policyOf('TikTok');
+  const pPayPal = policyOf('PayPal');
+  const pBybit = policyOf('Bybit');
+  const pYouTube = policyOf('YouTube');
+  const pMedia = policyOf('国外流媒体');
+  const pMovie = policyOf('电影');
+  const pBili = policyOf('哔哩哔哩');
+  const pXhs = policyOf('小红书');
+  const pDouyin = policyOf('抖音');
+  const pGame = policyOf('游戏');
+  const pSpeedtest = policyOf('speedtest');
+  const pDownload = policyOf('下载选项');
+
+  const rules = [
+    // =======================================================
+    // 1. 本机应用与 macOS 系统证书验签直连
+    // =======================================================
+    'PROCESS-PATH-REGEX,^/Applications/UURemote\\.app/,DIRECT',
+    'PROCESS-NAME,UURemote,DIRECT',
+    'PROCESS-PATH-REGEX,^/Applications/APTV\\.app/,DIRECT',
+    'PROCESS-NAME,APTV,DIRECT',
+    'PROCESS-NAME,trustd,DIRECT',
+    'PROCESS-NAME,syspolicyd,DIRECT',
+    'DOMAIN,ocsp.apple.com,DIRECT',
+    'DOMAIN,ocsp2.apple.com,DIRECT',
+    'DOMAIN,valid.apple.com,DIRECT',
+    'DOMAIN,crl.apple.com,DIRECT',
+    'DOMAIN,certs.apple.com,DIRECT',
+
+    // =======================================================
+    // 2. 本地局域网（全加 no-resolve，禁止触发本地解析）
+    // =======================================================
+    'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',
+    'IP-CIDR,10.0.0.0/8,DIRECT,no-resolve',
+    'IP-CIDR,172.16.0.0/12,DIRECT,no-resolve',
+    'IP-CIDR,127.0.0.0/8,DIRECT,no-resolve',
+    'IP-CIDR,100.64.0.0/10,DIRECT,no-resolve',
+    'IP-CIDR,224.0.0.0/4,DIRECT,no-resolve',
+
+    // 拦截 Antigravity / Gemini 桌面端与 CLI 向 play.googleapis.com 异常上传遥测日志
+    'AND,((DOMAIN,play.googleapis.com),(PROCESS-PATH-REGEX,^/Applications/Antigravity\\.app/)),REJECT',
+    'AND,((DOMAIN,play.googleapis.com),(PROCESS-PATH-REGEX,^/Applications/Gemini\\.app/)),REJECT',
+    'AND,((DOMAIN,play.googleapis.com),(PROCESS-NAME,Antigravity)),REJECT',
+    'AND,((DOMAIN,play.googleapis.com),(PROCESS-NAME,Gemini)),REJECT',
+    'AND,((DOMAIN,play.googleapis.com),(PROCESS-NAME,language_server)),REJECT',
+    'AND,((DOMAIN,play.googleapis.com),(PROCESS-NAME,antigravity)),REJECT',
+    'AND,((DOMAIN,play.googleapis.com),(PROCESS-NAME,agy)),REJECT',
+
+    // AI 加密 DoH 出口隔离（配合 dns.respect-rules: true）
+    `IP-CIDR,8.8.8.8/32,${pClaude},no-resolve`,
+    `IP-CIDR,8.8.4.4/32,${pClaude},no-resolve`,
+    `DOMAIN-SUFFIX,dns.google,${pClaude}`,
+    `DOMAIN-SUFFIX,cloudflare-dns.com,${pClaude}`,
+    `IP-CIDR,1.1.1.1/32,${pChatGPT},no-resolve`,
+    `IP-CIDR,1.0.0.1/32,${pAppleAI},no-resolve`,
+
+    // 扫码通行密钥 (Passkey / WebAuthn caBLE)：苹果 cable.auth.com 强制直连，谷歌 ua5v.com 阻断 UDP 走代理
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,ua5v.com)),REJECT',
+    `DOMAIN-SUFFIX,ua5v.com,${pGoogle}`,
+    'DOMAIN-SUFFIX,cable.auth.com,DIRECT',
+
+    // =======================================================
+    // 3. 金融与交易所高敏精准服务（置于通用遥测前防串组）
+    // =======================================================
+    `DOMAIN-SUFFIX,wise.com,${pPayPal}`,
+    `DOMAIN-SUFFIX,braintree-api.com,${pPayPal}`,
+    `DOMAIN-SUFFIX,hyperwallet.com,${pPayPal}`,
+    `RULE-SET,PayPal,${pPayPal},no-resolve`,
+    `DOMAIN-KEYWORD,bybit,${pBybit}`,
+    `DOMAIN-SUFFIX,bytick.com,${pBybit}`,
+    `DOMAIN-SUFFIX,bycsi.com,${pBybit}`,
+
+    // =======================================================
+    // 4. ChatGPT / Codex 专用分流
+    // =======================================================
+    `DOMAIN-SUFFIX,openai.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,chatgpt.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,chat.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,sora.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,oaistatic.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,oaiusercontent.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,crixet.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,chatgpt.site,${pChatGPT}`,
+    `DOMAIN-SUFFIX,openai.org,${pChatGPT}`,
+    `DOMAIN-SUFFIX,oaistatsig.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,openaimerge.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,chatgpt-staging.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,ai.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,openai.com.cdn.cloudflare.net,${pChatGPT}`,
+    `DOMAIN,openaiassets.blob.core.windows.net,${pChatGPT}`,
+    `DOMAIN,openaicom.imgix.net,${pChatGPT}`,
+    `DOMAIN,openaiapi-site.azureedge.net,${pChatGPT}`,
+    `DOMAIN,production-openaicom-storage.azureedge.net,${pChatGPT}`,
+    `DOMAIN,openaicomproductionae4b.blob.core.windows.net,${pChatGPT}`,
+    `DOMAIN,openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net,${pChatGPT}`,
+    `DOMAIN-SUFFIX,webpubsub.azure.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,client-api.arkoselabs.com,${pChatGPT}`,
+    `DOMAIN,openai-api.arkoselabs.com,${pChatGPT}`,
+    `DOMAIN-SUFFIX,chatgpt.livekit.cloud,${pChatGPT}`,
+    `DOMAIN-SUFFIX,host.livekit.cloud,${pChatGPT}`,
+    `DOMAIN-SUFFIX,turn.livekit.cloud,${pChatGPT}`,
+    `AND,((DOMAIN-SUFFIX,browser-intake-datadoghq.com),(PROCESS-PATH-REGEX,^/Applications/Claude\\.app/)),${pClaude}`,
+    `AND,((DOMAIN-SUFFIX,browser-intake-datadoghq.com),(PROCESS-NAME,Claude)),${pClaude}`,
+    `AND,((DOMAIN-SUFFIX,browser-intake-datadoghq.com),(PROCESS-NAME,claude)),${pClaude}`,
+    `DOMAIN,o33249.ingest.sentry.io,${pChatGPT}`,
+    `DOMAIN,o33249.ingest.us.sentry.io,${pChatGPT}`,
+    `DOMAIN-SUFFIX,browser-intake-datadoghq.com,${pChatGPT}`,
+    `DOMAIN,openai.qualtrics.com,${pChatGPT}`,
+
+    // =======================================================
+    // 5. Claude / Claude Code 专用防风控分流
+    // =======================================================
+    'IP-CIDR6,2607:6bc0::/32,REJECT,no-resolve',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,anthropic.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,claude.ai)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,claude.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,clau.de)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,claude.app)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,claudeusercontent.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,claudemcpclient.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,claudemcpcontent.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,modelcontextprotocol.io)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN,challenges.cloudflare.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,hcaptcha.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,stripe.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,stripe.network)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,stripecdn.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,withpersona.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,sift.com)),REJECT',
+    'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,siftscience.com)),REJECT',
+    'AND,((NETWORK,UDP),(IP-CIDR,160.79.104.0/21,no-resolve)),REJECT',
+    'AND,((NETWORK,UDP),(IP-CIDR,153.61.224.0/22,no-resolve)),REJECT',
+    'AND,((NETWORK,UDP),(IP-CIDR,153.61.208.0/20,no-resolve)),REJECT',
+    `DOMAIN-SUFFIX,anthropic.com,${pClaude}`,
+    `DOMAIN-SUFFIX,claude.ai,${pClaude}`,
+    `DOMAIN-SUFFIX,claude.com,${pClaude}`,
+    `DOMAIN-SUFFIX,clau.de,${pClaude}`,
+    `DOMAIN-SUFFIX,claudemcpclient.com,${pClaude}`,
+    `DOMAIN-SUFFIX,claudemcpcontent.com,${pClaude}`,
+    `DOMAIN-SUFFIX,claudeusercontent.com,${pClaude}`,
+    `DOMAIN-SUFFIX,antspace.dev,${pClaude}`,
+    `DOMAIN-SUFFIX,claudepages.dev,${pClaude}`,
+    `DOMAIN-SUFFIX,claude.site,${pClaude}`,
+    `DOMAIN-SUFFIX,claude.new,${pClaude}`,
+    `DOMAIN-SUFFIX,claude.app,${pClaude}`,
+    `DOMAIN-SUFFIX,claude.dev,${pClaude}`,
+    `DOMAIN-SUFFIX,ant.dev,${pClaude}`,
+    `DOMAIN-SUFFIX,anthropic.team,${pClaude}`,
+    `DOMAIN-SUFFIX,claudeacademy.com,${pClaude}`,
+    `DOMAIN-SUFFIX,claudestudio.com,${pClaude}`,
+    `DOMAIN-SUFFIX,chatbotclaude.com,${pClaude}`,
+    `DOMAIN-SUFFIX,modelcontextprotocol.io,${pClaude}`,
+    `DOMAIN,servd-anthropic-website.b-cdn.net,${pClaude}`,
+    `DOMAIN,anthropic.com.cdn.cloudflare.net,${pClaude}`,
+    `DOMAIN,anthropic.auth0.com,${pClaude}`,
+    `DOMAIN,anthropic-com.ghost.io,${pClaude}`,
+    `DOMAIN,challenges.cloudflare.com,${pClaude}`,
+    `DOMAIN-SUFFIX,stripe.com,${pClaude}`,
+    `DOMAIN-SUFFIX,stripe.network,${pClaude}`,
+    `DOMAIN-SUFFIX,withpersona.com,${pClaude}`,
+    `DOMAIN-SUFFIX,frompersona.com,${pClaude}`,
+    `DOMAIN,maps.googleapis.com,${pClaude}`,
+    `DOMAIN-SUFFIX,sentry.io,${pClaude}`,
+    `DOMAIN-SUFFIX,sentry-cdn.com,${pClaude}`,
+    `DOMAIN-SUFFIX,statsigapi.net,${pClaude}`,
+    `DOMAIN-SUFFIX,statsig.com,${pClaude}`,
+    `DOMAIN-SUFFIX,statsigcdn.com,${pClaude}`,
+    `DOMAIN-SUFFIX,featuregates.org,${pClaude}`,
+    `DOMAIN-SUFFIX,browser-intake-us5-datadoghq.com,${pClaude}`,
+    `DOMAIN-SUFFIX,us5.datadoghq.com,${pClaude}`,
+    `DOMAIN-SUFFIX,datadog.pool.ntp.org,${pClaude}`,
+    `DOMAIN,browser-intake-us3-datadoghq.com,${pClaude}`,
+    `DOMAIN,browser-intake-ap1-datadoghq.com,${pClaude}`,
+    `DOMAIN,browser-intake-ap2-datadoghq.com,${pClaude}`,
+    `DOMAIN,browser-intake-datadoghq.eu,${pClaude}`,
+    `DOMAIN,browser-intake-ddog-gov.com,${pClaude}`,
+    `DOMAIN-SUFFIX,growthbook.io,${pClaude}`,
+    `DOMAIN-SUFFIX,segment.com,${pClaude}`,
+    `DOMAIN-SUFFIX,segment.io,${pClaude}`,
+    `DOMAIN-SUFFIX,intercom.com,${pClaude}`,
+    `DOMAIN-SUFFIX,intercom.io,${pClaude}`,
+    `DOMAIN-SUFFIX,intercomcdn.com,${pClaude}`,
+    `DOMAIN-SUFFIX,intercomcdn.eu,${pClaude}`,
+    `DOMAIN-SUFFIX,intercom-sheets.com,${pClaude}`,
+    `DOMAIN-SUFFIX,intercom-reporting.com,${pClaude}`,
+    `DOMAIN-SUFFIX,intercom.help,${pClaude}`,
+    `DOMAIN-SUFFIX,intercomassets.com,${pClaude}`,
+    `DOMAIN,cdn.usefathom.com,${pClaude}`,
+    `DOMAIN-SUFFIX,hcaptcha.com,${pClaude}`,
+    `DOMAIN-SUFFIX,stripecdn.com,${pClaude}`,
+    `DOMAIN,embedded-dashboards.metronome.com,${pClaude}`,
+    `DOMAIN-SUFFIX,sift.com,${pClaude}`,
+    `DOMAIN-SUFFIX,siftscience.com,${pClaude}`,
+    `DOMAIN-SUFFIX,featureassets.org,${pClaude}`,
+    `DOMAIN-SUFFIX,prodregistryv2.org,${pClaude}`,
+    `IP-CIDR,160.79.104.0/21,${pClaude},no-resolve`,
+    `IP-CIDR,153.61.224.0/22,${pClaude},no-resolve`,
+    `IP-CIDR,153.61.208.0/20,${pClaude},no-resolve`,
+    `IP-ASN,399358,${pClaude},no-resolve`,
+
+    // =======================================================
+    // 6. WebRTC 防真实 IP 泄漏与 YouTube QUIC 抑制
+    // =======================================================
+    `DOMAIN-SUFFIX,stun.playstation.net,${pGame}`,
+    `DOMAIN-SUFFIX,srv.nintendo.net,${pGame}`,
+    `DOMAIN-SUFFIX,xboxlive.com,${pGame}`,
+    ...(enabled['WebRTC 防泄漏与 YouTube 禁 QUIC']
+      ? [
+          'AND,((NETWORK,UDP),(DST-PORT,3478)),REJECT',
+          'AND,((NETWORK,UDP),(DST-PORT,19302)),REJECT',
+          'DOMAIN-KEYWORD,stun.,REJECT',
+          'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,googlevideo.com)),REJECT',
+          'AND,((NETWORK,UDP),(DOMAIN-SUFFIX,youtube.com)),REJECT',
+        ]
+      : []),
+
+    // Mac 官方 AI 桌面端、Helper 子进程与 CLI 兜底（位于局域网直连、QUIC 与 STUN 防护之后）
+    `PROCESS-PATH-REGEX,^/Applications/Claude\\.app/,${pClaude}`,
+    `PROCESS-NAME,Claude,${pClaude}`,
+    `PROCESS-NAME,Claude Helper,${pClaude}`,
+    `PROCESS-NAME,claude,${pClaude}`,
+    `PROCESS-PATH-REGEX,^/Applications/Antigravity\\.app/,${pGemini}`,
+    `PROCESS-PATH-REGEX,^/Applications/Gemini\\.app/,${pGemini}`,
+    `PROCESS-PATH-REGEX,^/Applications/Grok Bot\\.app/,${pGemini}`,
+    `PROCESS-NAME,Antigravity,${pGemini}`,
+    `PROCESS-NAME,Antigravity Helper,${pGemini}`,
+    `PROCESS-NAME,Antigravity Helper (Plugin),${pGemini}`,
+    `PROCESS-NAME,Antigravity Helper (Renderer),${pGemini}`,
+    `PROCESS-NAME,Antigravity Helper (GPU),${pGemini}`,
+    `PROCESS-NAME,Gemini,${pGemini}`,
+    `PROCESS-NAME,language_server,${pGemini}`,
+    `PROCESS-NAME,antigravity,${pGemini}`,
+    `PROCESS-NAME,agy,${pGemini}`,
+    `PROCESS-NAME,Grok Bot,${pGemini}`,
+    `PROCESS-PATH-REGEX,^/Applications/ChatGPT\\.app/,${pChatGPT}`,
+    `PROCESS-NAME,ChatGPT,${pChatGPT}`,
+    `PROCESS-NAME,codex,${pChatGPT}`,
+    `PROCESS-PATH-REGEX,^/Applications/Muse\\.app/,${pMeta}`,
+    `PROCESS-NAME,Muse,${pMeta}`,
+
+    // =======================================================
+    // 7. 自定义精准服务与社交平台
+    // =======================================================
+    `DOMAIN,lcdn-registration.apple.com,${pApple}`,
+    `DOMAIN,lcdn-locator.apple.com,${pApple}`,
+    'DOMAIN,suconfig.apple.com,DIRECT',
+    `DOMAIN-SUFFIX,push.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,telephony.goog,${pGoogle}`,
+    `DOMAIN-SUFFIX,lens.l.google.com,${pGoogle}`,
+
+    // Meta：Muse / Meta AI / Facebook / Instagram / WhatsApp / Threads
+    `DOMAIN-SUFFIX,muse.ai,${pMeta}`,
+    `DOMAIN-SUFFIX,metaaivm.com,${pMeta}`,
+    `DOMAIN-SUFFIX,metaaiusercontent.com,${pMeta}`,
+    `DOMAIN-SUFFIX,multimango.com,${pMeta}`,
+    `DOMAIN-SUFFIX,llama.com,${pMeta}`,
+    `DOMAIN-SUFFIX,atmeta.com,${pMeta}`,
+    `DOMAIN-SUFFIX,meta.ai,${pMeta}`,
+    `DOMAIN-SUFFIX,meta.com,${pMeta}`,
+    `DOMAIN-SUFFIX,fb.com,${pMeta}`,
+    `DOMAIN-SUFFIX,fb.me,${pMeta}`,
+    `DOMAIN-SUFFIX,facebook.com,${pMeta}`,
+    `DOMAIN-SUFFIX,fbcdn.net,${pMeta}`,
+    `DOMAIN-SUFFIX,facebook.net,${pMeta}`,
+    `DOMAIN-SUFFIX,messenger.com,${pMeta}`,
+    `DOMAIN-SUFFIX,threads.net,${pMeta}`,
+    `DOMAIN-SUFFIX,threads.com,${pMeta}`,
+    `RULE-SET,Facebook,${pMeta},no-resolve`,
+    `RULE-SET,Instagram,${pMeta},no-resolve`,
+    `RULE-SET,Whatsapp,${pMeta},no-resolve`,
+    `DOMAIN-KEYWORD,whatsapp,${pMeta}`,
+
+    // 基础广告拦截与运营商防劫持（后台静默 REJECT，不占面板策略组）
+    ...(enabled['基础广告与劫持拦截']
+      ? [
+          'RULE-SET,Reject_SKK,REJECT',
+          'RULE-SET,Hijacking,REJECT,no-resolve',
+        ]
+      : []),
+
+    // 防止未来 Anthropic / Claude 新域名被下方 AI_Extra / GlobalMedia 截胡
+    `DOMAIN-KEYWORD,anthropic,${pClaude}`,
+    `DOMAIN-KEYWORD,claude,${pClaude}`,
+
+    // 抖音与小红书（拦截常见 HTTPDNS 逼 App 走标准域名分流）
+    'IP-CIDR,203.107.1.0/24,REJECT,no-resolve',
+    'AND,((IP-CIDR,119.29.29.29/32,no-resolve),(NETWORK,TCP)),REJECT',
+    'DOMAIN-SUFFIX,httpdns.aliyuncs.com,REJECT',
+    `DOMAIN,lng.xiaohongshu.com,${pXhs}`,
+    `DOMAIN-SUFFIX,xhslink.com,${pXhs}`,
+    `DOMAIN-SUFFIX,xhs.cn,${pXhs}`,
+    `DOMAIN-SUFFIX,xiaohongshu.com.cn,${pXhs}`,
+    `DOMAIN-SUFFIX,rednote.com,${pXhs}`,
+    `DOMAIN-SUFFIX,douyin.com,${pDouyin}`,
+    `RULE-SET,DouYin,${pDouyin},no-resolve`,
+    `RULE-SET,XiaoHongShu,${pXhs},no-resolve`,
+
+    // 京东直连
+    'RULE-SET,JingDong,DIRECT,no-resolve',
+
+    // Gemini / Antigravity / AI Studio / NotebookLM / Google AI Labs / Grok
+    `DOMAIN-SUFFIX,antigravity.google,${pGemini}`,
+    `DOMAIN-SUFFIX,antigravity.goog,${pGemini}`,
+    `DOMAIN-SUFFIX,antigravity-unleash.goog,${pGemini}`,
+    `DOMAIN,auth.cloud.goog,${pGemini}`,
+    `DOMAIN,antigravity.googleapis.com,${pGemini}`,
+    `DOMAIN,antigravity-pa.googleapis.com,${pGemini}`,
+    `DOMAIN,daily-cloudcode-pa.googleapis.com,${pGemini}`,
+    `DOMAIN,daily-cloudcode-pa.sandbox.googleapis.com,${pGemini}`,
+    `DOMAIN-SUFFIX,cloudcode-pa.googleapis.com,${pGemini}`,
+    `DOMAIN,jetski-webchannel.googleapis.com,${pGemini}`,
+    `DOMAIN,cloudaicompanion.googleapis.com,${pGemini}`,
+    `DOMAIN,aicode.googleapis.com,${pGemini}`,
+    `DOMAIN,aida.googleapis.com,${pGemini}`,
+    `DOMAIN-SUFFIX,ai.studio,${pGemini}`,
+    `DOMAIN-SUFFIX,aistudio.google.com,${pGemini}`,
+    `DOMAIN-SUFFIX,gemini.google,${pGemini}`,
+    `DOMAIN-SUFFIX,gemini.google.com,${pGemini}`,
+    `DOMAIN,gemini.gstatic.com,${pGemini}`,
+    `DOMAIN,geminiweb-pa.clients6.google.com,${pGemini}`,
+    `DOMAIN,geminiweb-pa.clients.google.com,${pGemini}`,
+    `DOMAIN,robinfrontend-pa.googleapis.com,${pGemini}`,
+    `DOMAIN,geller-pa.googleapis.com,${pGemini}`,
+    `DOMAIN,alkalicore-pa.clients6.google.com,${pGemini}`,
+    `DOMAIN,webchannel-alkalimakersuite-pa.clients6.google.com,${pGemini}`,
+    `DOMAIN,appsgenaiserver-pa.clients6.google.com,${pGemini}`,
+    `DOMAIN,appsgenaiserver-pa.clients.google.com,${pGemini}`,
+    `DOMAIN,appsgenaiserver-pa.googleapis.com,${pGemini}`,
+    `DOMAIN-SUFFIX,notebook.google,${pGemini}`,
+    `DOMAIN-SUFFIX,notebook.google.com,${pGemini}`,
+    `DOMAIN-SUFFIX,notebooklm.google,${pGemini}`,
+    `DOMAIN-SUFFIX,notebooklm.google.com,${pGemini}`,
+    `DOMAIN,notebooklm-pa.googleapis.com,${pGemini}`,
+    `DOMAIN,notebooklm.googleapis.com,${pGemini}`,
+    `DOMAIN,labstailwind.pa.googleapis.com,${pGemini}`,
+    `DOMAIN-SUFFIX,jules.google,${pGemini}`,
+    `DOMAIN-SUFFIX,jules.google.com,${pGemini}`,
+    `DOMAIN-SUFFIX,labs.google,${pGemini}`,
+    `DOMAIN-SUFFIX,labs.google.com,${pGemini}`,
+    `DOMAIN-SUFFIX,flow.google,${pGemini}`,
+    `DOMAIN-SUFFIX,flow.google.com,${pGemini}`,
+    `DOMAIN,aisandbox-pa.googleapis.com,${pGemini}`,
+    `DOMAIN-SUFFIX,opal.google,${pGemini}`,
+    `DOMAIN-SUFFIX,opal.google.com,${pGemini}`,
+    `DOMAIN,stitch.withgoogle.com,${pGemini}`,
+    `DOMAIN-SUFFIX,gemma.ai,${pGemini}`,
+    `DOMAIN-SUFFIX,grok.com,${pGemini}`,
+    `DOMAIN-SUFFIX,x.ai,${pGemini}`,
+    `DOMAIN-SUFFIX,grok.x.com,${pGemini}`,
+    `DOMAIN-SUFFIX,grokbot.com,${pGemini}`,
+    `DOMAIN-SUFFIX,grokipedia.com,${pGemini}`,
+    `RULE-SET,Gemini,${pGemini},no-resolve`,
+
+    // 苹果 AI / Apple Intelligence（独立策略组，与日常 Apple 直连解耦）
+    `PROCESS-NAME,searchtoold,${pAppleAI}`,
+    `DOMAIN-SUFFIX,guzzoni.apple.com,${pAppleAI}`,
+    `DOMAIN,guzzoni-apple-com.v.aaplimg.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,smoot.apple.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,apple-relay.apple.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,apple-relay.cloudflare.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,apple-relay.fastly-edge.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,apple-relay.akamaized.net,${pAppleAI}`,
+    `DOMAIN-SUFFIX,apple-relay.mask.apple-dns.net,${pAppleAI}`,
+    `DOMAIN,cp4.cloudflare.com,${pAppleAI}`,
+    `DOMAIN,cp10.cloudflare.com,${pAppleAI}`,
+    `DOMAIN,apple-carry-relay.cloudflare.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,issuer.apple.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,ropes.apple.com,${pAppleAI}`,
+    `DOMAIN,mask.icloud.com,${pAppleAI}`,
+    `DOMAIN,mask-h2.icloud.com,${pAppleAI}`,
+    `DOMAIN,mask-api.icloud.com,${pAppleAI}`,
+    `DOMAIN,mask.apple-dns.net,${pAppleAI}`,
+    `DOMAIN,mask-t.apple-dns.net,${pAppleAI}`,
+    `DOMAIN,mask-api.fe.apple-dns.net,${pAppleAI}`,
+    `DOMAIN,mask-api.fe2.apple-dns.net,${pAppleAI}`,
+    `DOMAIN-SUFFIX,app.apple.com,${pAppleAI}`,
+    `DOMAIN,gspe1-ssl.ls.apple.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,gateway.icloud.com,${pAppleAI}`,
+    `DOMAIN,aapps.mzstatic.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,gdmf.apple.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,gdmf-ados.apple.com,${pAppleAI}`,
+    `DOMAIN-SUFFIX,mesu.apple.com,${pAppleAI}`,
+    `RULE-SET,AI_Extra,${pGemini}`,
+
+    // 用户在托管选项中新增的自定义分流规则
+    ...customEntries.flatMap((entry) => entry.rules),
+
+    // 常见海外服务与开发
+    `RULE-SET,Telegram,${pTelegram},no-resolve`,
+    `RULE-SET,Twitter,${pTwitter},no-resolve`,
+    `RULE-SET,YouTube,${pYouTube},no-resolve`,
+    `RULE-SET,Google,${pGoogle},no-resolve`,
+    `DOMAIN-SUFFIX,ttwstatic.com,${pTikTok}`,
+    `DOMAIN-SUFFIX,bytefcdn-oversea.com,${pTikTok}`,
+    `DOMAIN-SUFFIX,bytefcdn-ttpeu.com,${pTikTok}`,
+    `DOMAIN-SUFFIX,byteicdn.com,${pTikTok}`,
+    `DOMAIN-SUFFIX,ttlivecdn.com,${pTikTok}`,
+    `DOMAIN-SUFFIX,ttoverseaus.net,${pTikTok}`,
+    `DOMAIN-SUFFIX,sgsnssdk.com,${pTikTok}`,
+    `RULE-SET,TikTok,${pTikTok},no-resolve`,
+    `DOMAIN-SUFFIX,github.com,${pGitHub}`,
+    `DOMAIN-SUFFIX,githubusercontent.com,${pGitHub}`,
+    `RULE-SET,GitHub,${pGitHub},no-resolve`,
+    `PROCESS-PATH-REGEX,^/Applications/Speedtest\\.app/,${pSpeedtest}`,
+    `PROCESS-NAME,Speedtest,${pSpeedtest}`,
+    `RULE-SET,Speedtest,${pSpeedtest},no-resolve`,
+
+    // 电影与影音流媒体（BiliBili 置于 GlobalMedia 前）
+    `RULE-SET,Emby,${pMovie},no-resolve`,
+    `RULE-SET,Netflix,${pMedia},no-resolve`,
+    `RULE-SET,Disney,${pMedia},no-resolve`,
+    `RULE-SET,PrimeVideo,${pMedia},no-resolve`,
+    `RULE-SET,Hulu,${pMedia},no-resolve`,
+    `RULE-SET,HuluJP,${pMedia},no-resolve`,
+    `RULE-SET,HBO,${pMedia},no-resolve`,
+    `RULE-SET,Peacock,${pMedia},no-resolve`,
+    `RULE-SET,ParamountPlus,${pMedia},no-resolve`,
+    `RULE-SET,Spotify,${pMedia},no-resolve`,
+    `RULE-SET,TIDAL,${pMedia},no-resolve`,
+    `RULE-SET,BiliBili,${pBili},no-resolve`,
+    `RULE-SET,GlobalMedia,${pMedia},no-resolve`,
+
+    // 游戏统一分流（国内游戏下载 CDN 强制直连省流量）
+    'RULE-SET,GameDownloadCN,DIRECT,no-resolve',
+    `DOMAIN-SUFFIX,playdeltaforce.com,${pGame}`,
+    `DOMAIN-SUFFIX,dgameglobal.com,${pGame}`,
+    `DOMAIN-SUFFIX,levelinfinite.com,${pGame}`,
+    `DOMAIN-SUFFIX,intlgame.com,${pGame}`,
+    `DOMAIN-SUFFIX,playerinfinite.com,${pGame}`,
+    `DOMAIN-SUFFIX,proximabeta.com,${pGame}`,
+    `DOMAIN-SUFFIX,iegglobal.com,${pGame}`,
+    `DOMAIN-SUFFIX,iegcom.com,${pGame}`,
+    `DOMAIN-SUFFIX,gcloudsdk.com,${pGame}`,
+    `DOMAIN-SUFFIX,amsoveasea.com,${pGame}`,
+    `DOMAIN-SUFFIX,centauriglobal.com,${pGame}`,
+    `DOMAIN-SUFFIX,anticheatexpert.com,${pGame}`,
+    `DOMAIN-SUFFIX,supercell.com,${pGame}`,
+    `DOMAIN-SUFFIX,supercellid.com,${pGame}`,
+    `DOMAIN-SUFFIX,clashroyale.com,${pGame}`,
+    `DOMAIN-SUFFIX,clashofclans.com,${pGame}`,
+    `DOMAIN-SUFFIX,riotgames.com,${pGame}`,
+    `DOMAIN-SUFFIX,riotcdn.net,${pGame}`,
+    `DOMAIN-SUFFIX,pvp.net,${pGame}`,
+    `DOMAIN-SUFFIX,leagueoflegends.com,${pGame}`,
+    `RULE-SET,Roblox,${pGame},no-resolve`,
+    `RULE-SET,Game,${pGame},no-resolve`,
+    `IP-ASN,6507,${pGame},no-resolve`,
+
+    // 苹果日常生态（默认直连，按需一键切区；Apple 智能已独立走 Apple AI）
+    `DOMAIN-SUFFIX,swcdn.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,swdist.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,swdownload.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,appldnld.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,oscdn.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,updates-http.cdn-apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,updates.cdn-apple.com,${pApple}`,
+    `DOMAIN,iosapps.itunes.apple.com,${pApple}`,
+    `DOMAIN,osxapps.itunes.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,xp.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,swscan.apple.com,${pApple}`,
+    `DOMAIN-SUFFIX,configuration.apple.com,${pApple}`,
+    `PROCESS-NAME,softwareupdated,${pApple}`,
+    `PROCESS-NAME,softwareupdate_download_service,${pApple}`,
+    `PROCESS-NAME,softwareupdate_notify_agent,${pApple}`,
+    `PROCESS-NAME,cloudd,${pApple}`,
+    `PROCESS-NAME,photolibraryd,${pApple}`,
+    `PROCESS-NAME,Photos,${pApple}`,
+    `PROCESS-NAME,cloudphotod,${pApple}`,
+    `RULE-SET,iCloud,${pApple},no-resolve`,
+    `RULE-SET,Apple,${pApple},no-resolve`,
+    `RULE-SET,Download,${pDownload},no-resolve`,
+
+    // =======================================================
+    // 8. 中国大陆地址白名单（免解析直连；未命中一律落入「漏网之鱼」）
+    // =======================================================
+    'RULE-SET,Private,DIRECT',
+    'RULE-SET,Domestic_SKK,DIRECT',
+    'RULE-SET,Domestic_CDN_SKK,DIRECT',
+    'RULE-SET,Direct,DIRECT',
+    'RULE-SET,Domestic_IP_SKK,DIRECT,no-resolve',
+    'RULE-SET,CNCidr,DIRECT,no-resolve',
+    'RULE-SET,LanCidr,DIRECT,no-resolve',
+    'GEOIP,LAN,DIRECT,no-resolve',
+    'GEOIP,CN,DIRECT,no-resolve',
+    'MATCH,漏网之鱼',
+  ];
+
+  // 只导出规则中实际引用到的 rule-providers
+  const usedProviders = new Set();
+  for (const r of rules) {
+    if (!r.startsWith('RULE-SET,')) continue;
+    const name = r.split(',')[1];
+    if (name) usedProviders.add(name);
+  }
+  const ruleProviders = {};
+  for (const key of usedProviders) {
+    if (ALL_RULE_PROVIDERS[key]) {
+      ruleProviders[key] = ALL_RULE_PROVIDERS[key];
+    } else if (extraProviders[key]) {
+      ruleProviders[key] = extraProviders[key];
+    }
+  }
+
+  const existingHosts = config.hosts && typeof config.hosts === 'object' ? config.hosts : {};
   const hosts = {
-    ...proxyHosts,
-
-    // 解决谷歌商店无法下载的问题
+    ...existingHosts,
     'services.googleapis.cn': 'services.googleapis.com',
-
     'dns.alidns.com': ['223.5.5.5', '223.6.6.6', '2400:3200::1', '2400:3200:baba::1'],
     'doh.pub': ['120.53.53.53', '1.12.12.12', '2402:4e00:1::', '2402:4e00::'],
   };
 
-  return { dns, hosts, proxies: mappedProxies };
-}
-
-function buildProtectionRules(enabledGroupNames) {
-  const gameTarget = enabledGroupNames.has('游戏') ? '游戏' : 'DIRECT';
-  return [
-    // 放行游戏主机 STUN，避免被 WebRTC 防泄漏拦截误杀
-    `DOMAIN-SUFFIX,stun.playstation.net,${gameTarget}`,
-    `DOMAIN-SUFFIX,srv.nintendo.net,${gameTarget}`,
-    `DOMAIN-SUFFIX,xboxlive.com,${gameTarget}`,
-
-    // WebRTC STUN 防真实 IP 泄漏（位于 ChatGPT LiveKit 之后，不影响语音通话）
-    'AND,((NETWORK,UDP),(OR,((DST-PORT,3478),(DST-PORT,19302)))),REJECT',
-    'DOMAIN-KEYWORD,stun.,REJECT',
-
-    // YouTube QUIC 抑制（强制回落 TCP 提速稳流）
-    'AND,((NETWORK,UDP),(OR,((DOMAIN-SUFFIX,googlevideo.com),(DOMAIN-SUFFIX,youtube.com)))),REJECT',
-
-    // 拦截常见 HTTPDNS 绕过分流（逼 App 走标准域名分流）
-    'IP-CIDR,203.107.1.0/24,REJECT,no-resolve',
-    'AND,((IP-CIDR,119.29.29.29/32,no-resolve),(NETWORK,TCP)),REJECT',
-    'DOMAIN-SUFFIX,httpdns.aliyuncs.com,REJECT',
-  ];
-}
-
-/**
- * 主入口：覆写机场订阅配置，生成完整怼怼云白名单 Mihomo 配置
- */
-function main(config) {
-  const newConfig = {};
-
-  const filteredProxies = filterAndNormalizeProxies(config);
-
-  const generatedRegionGroups = ruleOptionsEnable.极简国内外分流模式
-    ? []
-    : buildRegionGroups(filteredProxies);
-
-  const {
-    orderedGroups,
-    earlyRules,
-    functionalRules,
-    functionalProcessRules,
-    functionalIpRules,
-    priorityRules,
-    dnsPolicyEntries,
-    finalRuleProviders,
-    enabledGroupNames,
-  } = buildFunctionalGroups(filteredProxies, generatedRegionGroups);
-
-  const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies, dnsPolicyEntries);
-
-  newConfig.dns = dns;
-  newConfig.hosts = hosts;
-  newConfig.sniffer = snifferConfig;
-
-  newConfig.profile = {
-    'store-selected': true,
-    'store-fake-ip': true,
+  return {
+    ...config,
+    ipv6: false,
+    'unified-delay': true,
+    'tcp-concurrent': true,
+    'find-process-mode': 'strict',
+    'global-client-fingerprint': 'chrome',
+    profile: {
+      'store-selected': true,
+      'store-fake-ip': true,
+    },
+    ntp: {
+      enable: true,
+      'write-to-system': false,
+      server: 'ntp.aliyun.com',
+      port: 123,
+      interval: 360,
+    },
+    sniffer: {
+      enable: true,
+      'force-dns-mapping': true,
+      'parse-pure-ip': true,
+      'override-destination': false,
+      sniff: {
+        HTTP: { ports: ['80', '8080-8880'], 'override-destination': true },
+        TLS: { ports: ['443', '8443'] },
+        QUIC: { ports: ['443', '8443'] },
+      },
+      'skip-domain': ['Mijia Cloud', '+.push.apple.com', '+.cable.auth.com'],
+    },
+    dns: buildDnsConfig(enabled),
+    hosts,
+    proxies,
+    'proxy-groups': proxyGroups,
+    'rule-providers': ruleProviders,
+    rules,
   };
-
-  newConfig.ntp = {
-    enable: true,
-    'write-to-system': false,
-    server: 'ntp.aliyun.com',
-    port: 123,
-    interval: 360,
-  };
-
-  newConfig.proxies = [...mappedProxies, ...directProxies];
-  newConfig['proxy-groups'] = orderedGroups;
-  newConfig['rule-providers'] = finalRuleProviders;
-
-  const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
-  const protectionRules = minimalModeEnabled ? [] : buildProtectionRules(enabledGroupNames);
-
-  newConfig.rules = [
-    ...prefixRules,
-    ...priorityRules,
-    ...(ruleOptionsEnable.禁用内核QUIC流量 ? blockQuicRules : []),
-    ...earlyRules,
-    ...protectionRules,
-    ...functionalProcessRules,
-    ...functionalRules,
-    ...directRules,
-    'RULE-SET,geolocation-!cn,默认代理',
-    'RULE-SET,cn_ip,直连,no-resolve',
-    'RULE-SET,private_ip,DIRECT,no-resolve',
-    ...functionalIpRules,
-    'MATCH,默认代理',
-  ];
-
-  return newConfig;
 }

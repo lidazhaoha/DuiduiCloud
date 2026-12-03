@@ -29,15 +29,17 @@ const managedRateGroupIcons = {
 const managedBuiltinRuleSets = <String, List<String>>{
   'Claude': ['geosite:anthropic'],
   'ChatGPT': ['geosite:openai', 'geoip:openai'],
-  'Gemini': ['geosite:google-gemini', 'geosite:xai', 'geosite:category-ai-!cn'],
+  'Gemini & Agent': [
+    'geosite:google-gemini',
+    'geosite:xai',
+    'geosite:category-ai-!cn',
+  ],
   'PayPal': ['geosite:paypal'],
   'Bybit': ['geosite:bybit'],
   'YouTube': ['geosite:youtube'],
-  'FCM': ['geosite:googlefcm'],
   'Google': ['geosite:google', 'geoip:google'],
   'Telegram': ['geosite:telegram', 'geoip:telegram'],
   'GitHub': ['geosite:github'],
-  'Microsoft': ['geosite:microsoft', 'geoip:microsoft'],
   'Apple': ['geosite:apple', 'geoip:apple'],
   'TikTok': ['geosite:tiktok', 'geoip:tiktok'],
   'Twitter': ['geosite:twitter', 'geoip:twitter'],
@@ -64,9 +66,7 @@ const managedBuiltinRuleSets = <String, List<String>>{
     'geoip:steam',
     'geosite:category-games',
   ],
-  'Speedtest': ['geosite:speedtest'],
-  'Crypto': ['geosite:category-cryptocurrency'],
-  'AdBlock': ['geosite:category-ads'],
+  'speedtest': ['geosite:speedtest'],
 };
 const _managedScriptAsset = 'assets/scripts/managed.js';
 const _routeCatalogAsset = 'assets/scripts/routing.json';

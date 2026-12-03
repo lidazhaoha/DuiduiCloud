@@ -254,6 +254,7 @@ class _ManagedOptionsSheetState extends ConsumerState<ManagedOptionsSheet> {
   late List<String>? _enabledRegions;
   List<String> _regions = [];
   Map<String, String?> _regionIcons = {};
+  bool _supportsRegions = false;
   List<String> _order = [];
   bool _reordered = false;
   bool _sorting = false;
@@ -324,11 +325,14 @@ class _ManagedOptionsSheetState extends ConsumerState<ManagedOptionsSheet> {
         managedOtherRegionGroup: ?routeIconUrl(managedOtherRegionIcon),
         ...icons,
       };
-      _regions = managedRegions(
-        data.catalog.catalog,
-        _enabledRegions,
-        _customRegions,
-      );
+      _supportsRegions = data.options['nodeRegions'] is Map;
+      _regions = _supportsRegions
+          ? managedRegions(
+              data.catalog.catalog,
+              _enabledRegions,
+              _customRegions,
+            )
+          : const [];
       _regionIcons = {
         for (final region in data.catalog.catalog.regions)
           region.name: routeIconUrl(region.icon),
@@ -351,8 +355,8 @@ class _ManagedOptionsSheetState extends ConsumerState<ManagedOptionsSheet> {
     ],
     customs: [for (final route in _routes) route.name],
     saved: saved,
-    regions: [..._regions, ..._rateGroups],
-    tail: const [managedOtherRegionGroup],
+    regions: _supportsRegions ? [..._regions, ..._rateGroups] : const [],
+    tail: _supportsRegions ? const [managedOtherRegionGroup] : const [],
   );
 
   void _change(VoidCallback callback) {
@@ -656,6 +660,7 @@ class _ManagedOptionsSheetState extends ConsumerState<ManagedOptionsSheet> {
               if (!hidden.contains(name)) name,
           ];
     final regions = catalog.catalog.regions;
+    final showRegions = _supportsRegions && regions.isNotEmpty;
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       proxyDecorator: proxyDecorator,
@@ -669,11 +674,11 @@ class _ManagedOptionsSheetState extends ConsumerState<ManagedOptionsSheet> {
               ),
             )
           : null,
-      footer: _sorting || (_others.isEmpty && regions.isEmpty)
+      footer: _sorting || (_others.isEmpty && !showRegions)
           ? null
           : Column(
               children: [
-                if (regions.isNotEmpty)
+                if (showRegions)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: CommonCard(
