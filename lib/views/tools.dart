@@ -208,9 +208,24 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     return navigationItem.builder(context);
   }
 
+  Widget _buildNavigationLeading(NavigationItem navigationItem) {
+    final (IconData? icon, Color color) = switch (navigationItem.label) {
+      PageLabel.resources => (Icons.storage_outlined, duiduiMintNeon),
+      PageLabel.script => (Icons.terminal_outlined, duiduiSakuraPink),
+      PageLabel.connections => (Icons.cable_rounded, const Color(0xFF38BDF8)),
+      PageLabel.toolbox => (Icons.handyman_outlined, duiduiMintGlow),
+      PageLabel.logs => (Icons.adb_rounded, const Color(0xFFA78BFA)),
+      _ => (null, duiduiSakuraPink),
+    };
+    if (icon != null) {
+      return DuiduiIconBadge(icon: icon, color: color);
+    }
+    return navigationItem.icon;
+  }
+
   Widget _buildNavigationMenuItem(NavigationItem navigationItem) {
     return ListItem.next(
-      leading: navigationItem.icon,
+      leading: _buildNavigationLeading(navigationItem),
       title: Text(Intl.message(navigationItem.label.name)),
       subtitle: navigationItem.description != null
           ? Text(Intl.message(navigationItem.description!))
@@ -226,9 +241,10 @@ class _ToolViewState extends ConsumerState<ToolsView> {
   Widget _buildModernSection(
     BuildContext context, {
     String? title,
+    Color? dotColor,
     required List<Widget> items,
   }) {
-    return SectionContainer(title: title, items: items);
+    return SectionContainer(title: title, dotColor: dotColor, items: items);
   }
 
   String _query = '';
@@ -1354,6 +1370,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
         : _buildSearchResults(searchItems);
 
     final items = [
+      const DuiduiAuroraDivider(margin: EdgeInsets.fromLTRB(16, 4, 16, 10)),
       Consumer(
         builder: (_, ref, _) {
           final state = ref.watch(moreToolsSelectorStateProvider);
@@ -1374,6 +1391,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       _buildModernSection(
         context,
         title: appLocalizations.settings,
+        dotColor: duiduiMintNeon,
         items: [
           _LocaleItem(),
           _ThemeItem(),
@@ -1389,12 +1407,24 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       _buildModernSection(
         context,
         title: appLocalizations.other,
+        dotColor: duiduiSakuraPink,
         items: [_DisclaimerItem(), if (vm2.b) _DeveloperItem(), _InfoItem()],
       ),
     ];
 
+    final pageTitle = isMobileView
+        ? appLocalizations.tools
+        : appLocalizations.settings;
+
     return CommonScaffold(
-      title: isMobileView ? appLocalizations.tools : appLocalizations.settings,
+      title: pageTitle,
+      titleWidget: DuiduiPageTitle(
+        icon: Icons.settings_outlined,
+        title: pageTitle,
+        badge: isMobileView ? null : '偏好与内核',
+        subtitle: isMobileView ? null : '外部资源 · 覆写脚本 · 主题与内核参数',
+        dotColor: duiduiSakuraPink,
+      ),
       searchState: AppBarSearchState(onSearch: _onSearchChanged),
       actions: [
         if (logsItem != null)
@@ -1474,7 +1504,10 @@ class _LocaleItem extends ConsumerWidget implements HasLeadingWidget {
     final currentLocale =
         utils.getLocaleForString(locale) ?? utils.getSystemLocale();
     return ListItem<Locale>.options(
-      leading: const AppIcon(Icons.language_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.language_outlined,
+        color: Color(0xFF38BDF8),
+      ),
       title: Text(appLocalizations.language),
       subtitle: Text(_getLocaleString(currentLocale)),
       delegate: OptionsDelegate(
@@ -1508,7 +1541,10 @@ class _ThemeItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.style_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.style_outlined,
+        color: duiduiSakuraPink,
+      ),
       title: Text(appLocalizations.theme),
       subtitle: Text(appLocalizations.themeDesc),
       delegate: NextDelegate(
@@ -1525,7 +1561,10 @@ class _BackupItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.cloud_sync_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.cloud_sync_outlined,
+        color: duiduiMintNeon,
+      ),
       title: Text(appLocalizations.backupAndRecovery),
       subtitle: Text(appLocalizations.backupAndRecoveryDesc),
       delegate: NextDelegate(
@@ -1542,7 +1581,10 @@ class _HotkeyItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.keyboard_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.keyboard_outlined,
+        color: Color(0xFFA78BFA),
+      ),
       title: Text(appLocalizations.hotkeyManagement),
       subtitle: Text(appLocalizations.hotkeyManagementDesc),
       delegate: NextDelegate(
@@ -1559,7 +1601,10 @@ class _LoopbackItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem(
-      leading: const AppIcon(Icons.lock_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.lock_outlined,
+        color: Color(0xFFC084FC),
+      ),
       title: Text(appLocalizations.loopback),
       subtitle: Text(appLocalizations.loopbackDesc),
       onTap: () {
@@ -1579,7 +1624,10 @@ class _AccessItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.view_list_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.view_list_outlined,
+        color: Color(0xFF2DD4BF),
+      ),
       title: Text(appLocalizations.accessControl),
       subtitle: Text(appLocalizations.accessControlDesc),
       delegate: NextDelegate(
@@ -1596,7 +1644,10 @@ class _ConfigItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.developer_board_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.developer_board_outlined,
+        color: duiduiBerryPink,
+      ),
       title: Text(appLocalizations.basicConfig),
       subtitle: Text(appLocalizations.basicConfigDesc),
       delegate: NextDelegate(
@@ -1613,7 +1664,10 @@ class _OtherSettingItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.auto_fix_high_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.auto_fix_high_outlined,
+        color: Color(0xFFFBBF24),
+      ),
       title: Text(appLocalizations.otherSettings),
       subtitle: Text(appLocalizations.otherSettingsDesc),
       delegate: NextDelegate(
@@ -1630,7 +1684,10 @@ class _SettingItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.settings_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.settings_outlined,
+        color: Color(0xFF2DD4BF),
+      ),
       title: Text(appLocalizations.application),
       subtitle: Text(appLocalizations.applicationDesc),
       delegate: NextDelegate(
@@ -1647,7 +1704,10 @@ class _DisclaimerItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem(
-      leading: const AppIcon(Icons.gavel_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.gavel_outlined,
+        color: Color(0xFF94A3B8),
+      ),
       title: Text(appLocalizations.disclaimer),
       onTap: () async {
         final isDisclaimerAccepted = await globalState.appController
@@ -1666,7 +1726,10 @@ class _InfoItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.info_outline),
+      leading: const DuiduiIconBadge(
+        icon: Icons.info_outline,
+        color: duiduiSakuraPink,
+      ),
       title: Text(appLocalizations.about),
       delegate: NextDelegate(
         title: appLocalizations.about,
@@ -1682,7 +1745,10 @@ class _DeveloperItem extends _ToolsItem {
   @override
   Widget build(BuildContext context) {
     return ListItem.next(
-      leading: const AppIcon(Icons.developer_board_outlined),
+      leading: const DuiduiIconBadge(
+        icon: Icons.developer_board_outlined,
+        color: Color(0xFFC084FC),
+      ),
       title: Text(appLocalizations.developerMode),
       delegate: NextDelegate(
         title: appLocalizations.developerMode,

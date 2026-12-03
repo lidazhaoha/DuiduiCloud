@@ -6,8 +6,8 @@ import 'package:bett_box/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _unitHeight = 92.0;
-const _spacing = 8.0;
+const _unitHeight = 96.0;
+const _spacing = 10.0;
 
 enum _TileSize {
   small(1, 1),
@@ -95,7 +95,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'speedTest',
       icon: Icons.speed_rounded,
-      color: const Color(0xFF2F80ED),
+      color: duiduiMintNeon,
       title: appLocalizations.speedTest,
       description: appLocalizations.toolSpeedTestDesc,
       size: _TileSize.wide,
@@ -104,7 +104,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'routeTrace',
       icon: Icons.route_rounded,
-      color: const Color(0xFF7B61FF),
+      color: duiduiSakuraPink,
       title: appLocalizations.routeTrace,
       description: appLocalizations.routeTraceDesc,
       size: _TileSize.tall,
@@ -113,7 +113,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'ipLookup',
       icon: Icons.travel_explore_rounded,
-      color: const Color(0xFF00A3A3),
+      color: duiduiMintGlow,
       title: appLocalizations.ipLookup,
       description: appLocalizations.ipLookupDesc,
       open: (context) => push(context, const IpLookupPage()),
@@ -121,7 +121,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'mrsLookup',
       icon: Icons.manage_search_rounded,
-      color: const Color(0xFFE58A00),
+      color: const Color(0xFFFBBF24),
       title: appLocalizations.mrsLookup,
       description: appLocalizations.mrsLookupDesc,
       open: (context) => push(context, const MrsLookupPage()),
@@ -129,7 +129,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'dnsQuery',
       icon: Icons.dns_rounded,
-      color: const Color(0xFF3B9C4A),
+      color: const Color(0xFF38BDF8),
       title: appLocalizations.dnsQuery,
       description: appLocalizations.dnsQueryDesc,
       open: (context) => push(context, const DnsQueryPage()),
@@ -137,7 +137,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'natTest',
       icon: Icons.hub_rounded,
-      color: const Color(0xFFD9466F),
+      color: duiduiBerryPink,
       title: appLocalizations.natTest,
       description: appLocalizations.natTestDesc,
       open: (context) => push(context, const NatTestPage()),
@@ -145,7 +145,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'localPing',
       icon: Icons.network_ping_rounded,
-      color: const Color(0xFF2E7DD7),
+      color: const Color(0xFF2DD4BF),
       title: appLocalizations.localPing,
       description: appLocalizations.localPingDesc,
       open: (context) => push(context, const LocalPingPage()),
@@ -153,7 +153,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'traceroute',
       icon: Icons.alt_route_rounded,
-      color: const Color(0xFF8E5BD0),
+      color: const Color(0xFFA78BFA),
       title: appLocalizations.traceroute,
       description: appLocalizations.tracerouteDesc,
       open: (context) => push(context, const TraceroutePage()),
@@ -161,7 +161,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'iperf',
       icon: Icons.lan_rounded,
-      color: const Color(0xFFC2571A),
+      color: const Color(0xFFFB7185),
       title: appLocalizations.iperfTest,
       description: appLocalizations.iperfTestDesc,
       open: (context) => push(context, const IperfPage()),
@@ -169,7 +169,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'ageTool',
       icon: Icons.lock_rounded,
-      color: const Color(0xFF5C6BC0),
+      color: const Color(0xFFC084FC),
       title: appLocalizations.ageTool,
       description: appLocalizations.ageToolDesc,
       open: (context) => push(context, const AgeToolPage()),
@@ -177,7 +177,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'connectivity',
       icon: Icons.wifi_tethering_rounded,
-      color: const Color(0xFF0097D6),
+      color: duiduiMintNeon,
       title: appLocalizations.mediaUnlock,
       description: appLocalizations.toolConnectivityDesc,
       open: (context) => showExtend(
@@ -188,7 +188,7 @@ List<_ToolItem> _buildTools() {
     _ToolItem(
       id: 'trafficStats',
       icon: Icons.data_usage_rounded,
-      color: const Color(0xFFAA47BC),
+      color: duiduiSakuraPink,
       title: appLocalizations.trafficUsage,
       description: appLocalizations.trafficStatsDesc,
       open: (context) => push(context, const TrafficStatsPage()),
@@ -259,15 +259,17 @@ class _ToolboxViewState extends ConsumerState<ToolboxView> {
   @override
   Widget build(BuildContext context) {
     final columns = ref.watch(getProxiesColumnsProvider);
+    final isMobileView = ref.watch(isMobileViewProvider);
     final saved = ref.watch(
       appSettingProvider.select((state) => state.toolboxTiles),
     );
     final tiles = _resolveTiles(_buildTools(), saved);
     final body = SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const DuiduiAuroraDivider(),
           AnimatedSize(
             duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
@@ -307,6 +309,13 @@ class _ToolboxViewState extends ConsumerState<ToolboxView> {
     );
     return CommonScaffold(
       title: appLocalizations.toolbox,
+      titleWidget: DuiduiPageTitle(
+        icon: Icons.handyman_rounded,
+        title: appLocalizations.toolbox,
+        badge: isMobileView ? null : '极光实验室',
+        subtitle: isMobileView ? null : '${tiles.length} 项网络诊断与内核工具 · 点击右上角可自由排版',
+        dotColor: duiduiMintNeon,
+      ),
       actions: _editing
           ? [
               IconButton(
@@ -360,107 +369,180 @@ class _ToolCardState extends State<_ToolCard> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final isDark = colorScheme.brightness == Brightness.dark;
     final item = widget.tile.item;
     final size = widget.tile.size;
     final active = _hovered || _pressed || _focused;
-    final iconColor = active ? item.color : colorScheme.onSurfaceVariant;
-    Widget iconBox(double dimension, double iconSize) => AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      width: dimension,
-      height: dimension,
-      decoration: BoxDecoration(
-        color: active
-            ? item.color.withValues(alpha: 0.14)
-            : colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(dimension * 0.3),
-      ),
-      child: TweenAnimationBuilder<Color?>(
-        duration: const Duration(milliseconds: 180),
-        tween: ColorTween(end: iconColor),
-        builder: (_, color, _) =>
-            Icon(context.resolveIcon(item.icon), size: iconSize, color: color),
-      ),
+    final accent = isDark
+        ? item.color
+        : Color.lerp(item.color, Colors.black, 0.18)!;
+    final secondaryAurora = accent == duiduiSakuraPink || accent == duiduiBerryPink
+        ? duiduiMintNeon
+        : duiduiSakuraPink;
+
+    Widget iconBox(double dimension, double iconSize) => DuiduiIconBadge(
+      icon: item.icon,
+      color: item.color,
+      size: dimension,
+      iconSize: iconSize,
+      active: active,
     );
+
     Widget watermark(double iconSize) => TweenAnimationBuilder<Color?>(
       duration: const Duration(milliseconds: 220),
       tween: ColorTween(
-        end: active
-            ? item.color.withValues(alpha: 0.16)
-            : colorScheme.onSurface.withValues(alpha: 0.05),
+        end: accent.withValues(
+          alpha: active ? (isDark ? 0.22 : 0.14) : (isDark ? 0.09 : 0.06),
+        ),
       ),
       builder: (_, color, _) =>
           Icon(context.resolveIcon(item.icon), size: iconSize, color: color),
     );
+
+    Widget auroraWash({required bool hero}) => Positioned.fill(
+      child: IgnorePointer(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          decoration: BoxDecoration(
+            gradient: hero
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      accent.withValues(
+                        alpha: active
+                            ? (isDark ? 0.18 : 0.11)
+                            : (isDark ? 0.11 : 0.06),
+                      ),
+                      Colors.transparent,
+                      secondaryAurora.withValues(
+                        alpha: active
+                            ? (isDark ? 0.14 : 0.08)
+                            : (isDark ? 0.07 : 0.04),
+                      ),
+                    ],
+                  )
+                : RadialGradient(
+                    center: const Alignment(-0.85, -0.85),
+                    radius: 1.35,
+                    colors: [
+                      accent.withValues(
+                        alpha: active
+                            ? (isDark ? 0.18 : 0.10)
+                            : (isDark ? 0.09 : 0.05),
+                      ),
+                      Colors.transparent,
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+
     final title = context.textTheme.bodyMedium?.copyWith(
-      fontWeight: FontWeight.w600,
-      color: colorScheme.onSurface,
+      fontWeight: FontWeight.w700,
+      color: isDark ? Colors.white.withValues(alpha: 0.95) : colorScheme.onSurface,
     );
     final description = context.textTheme.labelSmall?.copyWith(
-      color: colorScheme.onSurfaceVariant,
-      height: 1.3,
+      color: isDark
+          ? Colors.white.withValues(alpha: 0.62)
+          : colorScheme.onSurfaceVariant,
+      height: 1.32,
     );
     final content = switch (size) {
-      _TileSize.small => Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      _TileSize.small => Stack(
+        children: [
+          auroraWash(hero: false),
+          Padding(
+            padding: const EdgeInsets.all(13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                iconBox(30, 18),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: title,
-                  ),
+                Row(
+                  children: [
+                    iconBox(32, 18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: title,
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                Text(
+                  item.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: description,
                 ),
               ],
             ),
-            const Spacer(),
-            Text(
-              item.description,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: description,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
       _TileSize.wide => Stack(
         children: [
-          PositionedDirectional(end: -14, bottom: -22, child: watermark(104)),
+          auroraWash(hero: true),
+          PositionedDirectional(end: -14, bottom: -22, child: watermark(106)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                iconBox(46, 26),
+                iconBox(46, 24),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurface,
-                        ),
+                      Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: accent,
+                              boxShadow: isDark
+                                  ? [
+                                      BoxShadow(
+                                        color: accent.withValues(alpha: 0.7),
+                                        blurRadius: 6,
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.96)
+                                    : colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       Text(
                         item.description,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: context.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          height: 1.3,
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.65)
+                              : colorScheme.onSurfaceVariant,
+                          height: 1.32,
                         ),
                       ),
                     ],
@@ -474,13 +556,14 @@ class _ToolCardState extends State<_ToolCard> {
       ),
       _TileSize.tall => Stack(
         children: [
-          PositionedDirectional(end: -18, top: -18, child: watermark(96)),
+          auroraWash(hero: true),
+          PositionedDirectional(end: -18, top: -18, child: watermark(98)),
           Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                iconBox(42, 24),
+                iconBox(44, 23),
                 Expanded(
                   child: Align(
                     alignment: AlignmentDirectional.bottomStart,
@@ -488,14 +571,39 @@ class _ToolCardState extends State<_ToolCard> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurface,
-                          ),
+                        Row(
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: accent,
+                                boxShadow: isDark
+                                    ? [
+                                        BoxShadow(
+                                          color: accent.withValues(alpha: 0.7),
+                                          blurRadius: 6,
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.96)
+                                      : colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -503,31 +611,50 @@ class _ToolCardState extends State<_ToolCard> {
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: context.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                            height: 1.3,
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.65)
+                                : colorScheme.onSurfaceVariant,
+                            height: 1.32,
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
-                    width: 26,
-                    height: 26,
+                    width: 28,
+                    height: 28,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: active
-                          ? item.color.withValues(alpha: 0.14)
-                          : colorScheme.surfaceContainerHigh,
+                      color: accent.withValues(
+                        alpha: active
+                            ? (isDark ? 0.24 : 0.16)
+                            : (isDark ? 0.12 : 0.08),
+                      ),
+                      border: Border.all(
+                        color: accent.withValues(
+                          alpha: active
+                              ? (isDark ? 0.62 : 0.45)
+                              : (isDark ? 0.30 : 0.20),
+                        ),
+                      ),
+                      boxShadow: isDark && active
+                          ? [
+                              BoxShadow(
+                                color: accent.withValues(alpha: 0.35),
+                                blurRadius: 10,
+                              ),
+                            ]
+                          : null,
                     ),
                     child: Icon(
                       context.resolveIcon(Icons.arrow_forward_rounded),
                       size: 15,
-                      color: iconColor,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -551,6 +678,7 @@ class _ToolCardState extends State<_ToolCard> {
             if (focused != _focused) setState(() => _focused = focused);
           },
           child: CommonCard(
+            radius: 22,
             onPressed: widget.onTap,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 260),

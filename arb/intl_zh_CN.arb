@@ -1281,7 +1281,7 @@
   "bundleCollapse": "收起成员订阅",
   "bundleCollapseDesc": "开启后配置列表中只显示合并后的订阅信息，点按卡片右下角可展开或收起",
   "bundleExpand": "展开",
-  "managedModeDesc": "使用内置脚本生成代理组与规则",
+  "managedModeDesc": "使用怼怼专属白名单脚本生成代理组与规则",
   "disableQuicManagedDesc": "启用脚本时禁用 QUIC 功能不生效",
   "addRoute": "分流管理",
   "editRoute": "编辑分流",

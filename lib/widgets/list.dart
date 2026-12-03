@@ -12,6 +12,7 @@ import 'card.dart';
 import 'input.dart';
 import 'scaffold.dart';
 import 'sheet.dart';
+import 'text.dart';
 
 class Delegate {
   const Delegate();
@@ -299,11 +300,14 @@ class ListItem<T> extends StatelessWidget implements HasLeadingWidget {
     bool enabled = true,
   }) {
     final effectiveLeading = leading ?? this.leading;
+    final isDark = context.colorScheme.brightness == Brightness.dark;
     final tile = ListTile(
       key: key,
       dense: dense,
       enabled: enabled,
-      focusColor: context.colorScheme.primary.withValues(alpha: 0.18),
+      hoverColor: duiduiSakuraPink.withValues(alpha: isDark ? 0.09 : 0.05),
+      splashColor: duiduiSakuraPink.withValues(alpha: isDark ? 0.14 : 0.08),
+      focusColor: duiduiSakuraPink.withValues(alpha: isDark ? 0.16 : 0.10),
       shape: shape,
       titleTextStyle:
           titleTextStyle ??
@@ -583,12 +587,263 @@ bool _itemHasLeading(Widget widget) {
   return false;
 }
 
+/// 怼怼云专属粉青霓虹极光分割线（与首页极光驾驶舱统一）
+class DuiduiAuroraDivider extends StatelessWidget {
+  final EdgeInsetsGeometry margin;
+
+  const DuiduiAuroraDivider({
+    super.key,
+    this.margin = const EdgeInsets.only(bottom: 14),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.colorScheme.brightness == Brightness.dark;
+    return Container(
+      height: 2.5,
+      margin: margin,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        gradient: const LinearGradient(
+          colors: [
+            duiduiBerryPink,
+            duiduiSakuraPink,
+            Color(0xFF67C2CF),
+            duiduiMintNeon,
+          ],
+        ),
+        boxShadow: isDark
+            ? [
+                BoxShadow(
+                  color: duiduiSakuraPink.withValues(alpha: 0.35),
+                  blurRadius: 10,
+                ),
+              ]
+            : null,
+      ),
+    );
+  }
+}
+
+/// 怼怼云极光玻璃圆角图标徽章（用于工具箱、设置与各分组项）
+class DuiduiIconBadge extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final double size;
+  final double iconSize;
+  final bool active;
+
+  const DuiduiIconBadge({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = 34,
+    this.iconSize = 18,
+    this.active = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.colorScheme.brightness == Brightness.dark;
+    final effectiveColor = isDark ? color : Color.lerp(color, Colors.black, 0.16)!;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.3),
+        color: effectiveColor.withValues(
+          alpha: active ? (isDark ? 0.24 : 0.18) : (isDark ? 0.14 : 0.10),
+        ),
+        border: Border.all(
+          color: effectiveColor.withValues(
+            alpha: active ? (isDark ? 0.58 : 0.42) : (isDark ? 0.30 : 0.22),
+          ),
+          width: 1,
+        ),
+        boxShadow: isDark && active
+            ? [
+                BoxShadow(
+                  color: effectiveColor.withValues(alpha: 0.34),
+                  blurRadius: 12,
+                ),
+              ]
+            : null,
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        context.resolveIcon(icon),
+        size: iconSize,
+        color: effectiveColor,
+      ),
+    );
+  }
+}
+
+/// 怼怼云统一顶栏标题（粉青渐变光环图标 + 标题胶囊 + 发光状态副标题）
+class DuiduiPageTitle extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? badge;
+  final String? subtitle;
+  final Color dotColor;
+
+  const DuiduiPageTitle({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.badge,
+    this.subtitle,
+    this.dotColor = duiduiMintNeon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.colorScheme.brightness == Brightness.dark;
+    final badgeBg = isDark
+        ? duiduiSakuraPink.withValues(alpha: 0.16)
+        : duiduiSakuraPink.withValues(alpha: 0.11);
+    final badgeBorder = isDark
+        ? duiduiSakuraPink.withValues(alpha: 0.42)
+        : duiduiSakuraPink.withValues(alpha: 0.28);
+    final badgeTextColor = isDark ? const Color(0xFFFFB2CA) : duiduiBerryPink;
+    final effectiveDot = isDark
+        ? dotColor
+        : Color.lerp(dotColor, Colors.black, 0.18)!;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          padding: const EdgeInsets.all(1.5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [duiduiBerryPink, duiduiSakuraPink, duiduiMintNeon],
+            ),
+            boxShadow: isDark
+                ? [
+                    BoxShadow(
+                      color: duiduiSakuraPink.withValues(alpha: 0.34),
+                      blurRadius: 8,
+                    ),
+                  ]
+                : null,
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8.5),
+              color: isDark ? const Color(0xFF101627) : Colors.white,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              context.resolveIcon(icon),
+              size: 16,
+              color: isDark ? duiduiMintGlow : duiduiBerryPink,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: EmojiText(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (badge != null && badge!.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: badgeBorder, width: 1),
+                      ),
+                      child: Text(
+                        badge!,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: badgeTextColor,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (subtitle != null && subtitle!.isNotEmpty) ...[
+                const SizedBox(height: 1),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: effectiveDot,
+                        shape: BoxShape.circle,
+                        boxShadow: isDark
+                            ? [
+                                BoxShadow(
+                                  color: effectiveDot.withValues(alpha: 0.72),
+                                  blurRadius: 6,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.labelSmall?.copyWith(
+                          fontSize: 11,
+                          height: 1.1,
+                          color: context.colorScheme.onSurfaceVariant
+                              .withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class ListHeader extends StatelessWidget {
   final String title;
   final String? subTitle;
   final List<Widget> actions;
   final EdgeInsets? padding;
   final double? space;
+  final Color? dotColor;
 
   const ListHeader({
     super.key,
@@ -597,10 +852,13 @@ class ListHeader extends StatelessWidget {
     this.padding,
     List<Widget>? actions,
     this.space,
+    this.dotColor,
   }) : actions = actions ?? const [];
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.colorScheme.brightness == Brightness.dark;
+    final effectiveDot = dotColor ?? (isDark ? duiduiSakuraPink : duiduiBerryPink);
     return Container(
       alignment: Alignment.centerLeft,
       padding:
@@ -614,21 +872,51 @@ class ListHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant
-                        .opacity80,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: effectiveDot,
+                        boxShadow: isDark
+                            ? [
+                                BoxShadow(
+                                  color: effectiveDot.withValues(alpha: 0.7),
+                                  blurRadius: 6,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.78)
+                              : Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant
+                                    .opacity80,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 if (subTitle != null)
-                  Text(
-                    subTitle!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.outline,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2, left: 13),
+                    child: Text(
+                      subTitle!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
                     ),
                   ),
               ],
@@ -652,6 +940,7 @@ class SectionContainer extends StatelessWidget {
   final bool separated;
   final bool plain;
   final bool isFirst;
+  final Color? dotColor;
 
   const SectionContainer({
     super.key,
@@ -661,10 +950,12 @@ class SectionContainer extends StatelessWidget {
     this.separated = true,
     this.plain = false,
     this.isFirst = false,
+    this.dotColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.colorScheme.brightness == Brightness.dark;
     final headerPadding = isFirst
         ? const EdgeInsets.only(left: 24, right: 8, top: 4, bottom: 8)
         : null;
@@ -678,7 +969,12 @@ class SectionContainer extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (items.isNotEmpty && title != null)
-            ListHeader(title: title!, actions: actions, padding: headerPadding),
+            ListHeader(
+              title: title!,
+              actions: actions,
+              padding: headerPadding,
+              dotColor: dotColor,
+            ),
           ...genItems,
         ],
       );
@@ -696,27 +992,59 @@ class SectionContainer extends StatelessWidget {
             Divider(
               height: 1,
               thickness: 0.6,
-              color: context.colorScheme.outlineVariant.withValues(
-                alpha: context.colorScheme.brightness == Brightness.light
-                    ? 0.4
-                    : 0.2,
-              ),
-              indent: _itemHasLeading(cleanItems[i]) ? 56 : 16,
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.065)
+                  : context.colorScheme.outlineVariant.withValues(alpha: 0.4),
+              indent: _itemHasLeading(cleanItems[i]) ? 62 : 16,
               endIndent: 16,
             ),
         ],
       ],
     );
 
+    final cardBody = isDark
+        ? Stack(
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          duiduiMintNeon.withValues(alpha: 0.055),
+                          const Color(0x0013192B),
+                          duiduiBerryPink.withValues(alpha: 0.06),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              content,
+            ],
+          )
+        : content;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (title != null)
-          ListHeader(title: title!, actions: actions, padding: headerPadding),
+          ListHeader(
+            title: title!,
+            actions: actions,
+            padding: headerPadding,
+            dotColor: dotColor,
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-          child: CommonCard(type: CommonCardType.filled, child: content),
+          child: CommonCard(
+            type: CommonCardType.filled,
+            radius: 22,
+            child: cardBody,
+          ),
         ),
       ],
     );

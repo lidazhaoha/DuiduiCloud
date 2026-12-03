@@ -1280,7 +1280,7 @@
   "bundleCollapse": "Collapse members",
   "bundleCollapseDesc": "When enabled, only merged subscription info is shown in the list; tap the bottom-right corner of the card to expand or collapse",
   "bundleExpand": "Expand",
-  "managedModeDesc": "Generate proxy groups and rules with the built-in script",
+  "managedModeDesc": "Generate proxy groups and rules with DuiduiCloud exclusive whitelist script",
   "disableQuicManagedDesc": "Disable QUIC has no effect with scripts enabled",
   "addRoute": "Manage routes",
   "editRoute": "Edit route",

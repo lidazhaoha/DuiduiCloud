@@ -1476,7 +1476,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "loose": MessageLookupByLibrary.simpleMessage("Loose"),
     "managedMode": MessageLookupByLibrary.simpleMessage("Managed mode"),
     "managedModeDesc": MessageLookupByLibrary.simpleMessage(
-      "Generate proxy groups and rules with the built-in script",
+      "Generate proxy groups and rules with DuiduiCloud exclusive whitelist script",
     ),
     "managedNodeTip": MessageLookupByLibrary.simpleMessage(
       "When the region group does not exist, the node is used as a regular node.",

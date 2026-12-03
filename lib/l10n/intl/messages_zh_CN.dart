@@ -1113,7 +1113,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "loose": MessageLookupByLibrary.simpleMessage("宽松"),
     "managedMode": MessageLookupByLibrary.simpleMessage("托管模式"),
-    "managedModeDesc": MessageLookupByLibrary.simpleMessage("使用内置脚本生成代理组与规则"),
+    "managedModeDesc": MessageLookupByLibrary.simpleMessage(
+      "使用怼怼专属白名单脚本生成代理组与规则",
+    ),
     "managedNodeTip": MessageLookupByLibrary.simpleMessage("地区组不存在时按普通节点使用"),
     "managedOptions": MessageLookupByLibrary.simpleMessage("默认选项"),
     "managedOptionsDesc": m54,
