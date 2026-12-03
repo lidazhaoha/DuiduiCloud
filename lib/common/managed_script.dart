@@ -12,8 +12,20 @@ import 'string.dart';
 
 const managedScriptId = 'managed';
 const managedAnchorGroup = 'AdBlock';
-const managedDefaultGroup = '默认代理';
-const managedManualGroup = '手动选择';
+// 怼怼云托管脚本（assets/scripts/managed.js）只生成一个顶层手选组「节点」，
+// 不再有上游的「默认代理」「手动选择」两个组，这里两个常量都指向「节点」，
+// 保证自建节点绑定、共享规则兜底等 Dart / Go 侧逻辑仍能找到目标组。
+const managedDefaultGroup = '节点';
+const managedManualGroup = managedDefaultGroup;
+
+/// 上游托管脚本使用过的组名，旧配置中保存的绑定会被映射到 [managedDefaultGroup]。
+const legacyManagedMainGroups = {'默认代理', '手动选择'};
+
+/// 把旧组名映射为当前托管脚本中的组名并去重。
+List<String> migrateManagedGroupNames(Iterable<String> groups) => {
+  for (final group in groups)
+    legacyManagedMainGroups.contains(group) ? managedDefaultGroup : group,
+}.toList();
 const managedDirectGroup = '直连';
 const managedRateGroupOption = '生成高低倍率组';
 const managedFilterLowRateOption = '过滤低倍率节点';

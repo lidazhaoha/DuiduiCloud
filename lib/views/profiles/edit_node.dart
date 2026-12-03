@@ -441,14 +441,12 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
 
   List<String> get _managedGroups => {
     managedDefaultGroup,
-    managedManualGroup,
     ..._routeGroups,
-    ..._managed.groups,
+    ...migrateManagedGroupNames(_managed.groups),
   }.toList();
 
   Set<String> get _managedDefaults => {
     managedDefaultGroup,
-    managedManualGroup,
     ..._serviceGroups,
     if (_role != NodeRole.landing) ..._nodeRegions,
   };

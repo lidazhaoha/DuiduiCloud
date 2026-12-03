@@ -149,7 +149,19 @@ class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
     });
   }
 
-  Dio _createProxyDio({Duration timeout = const Duration(seconds: 9)}) {
+  /// 当前内核的本地混合代理端口；内核未运行或未开放端口时返回 null。
+  int? _activeProxyPort() {
+    if (ref.read(runTimeProvider) == null) return null;
+    final port = globalState.config.patchClashConfig.mixedPort;
+    return port > 0 ? port : null;
+  }
+
+  /// 所有体检请求强制经由本地代理端口发出，绝不回退直连：
+  /// 内核中途停止时请求会直接失败，而不会把用户真实 IP 暴露给探测与风控服务。
+  Dio _createProxyDio(
+    int proxyPort, {
+    Duration timeout = const Duration(seconds: 9),
+  }) {
     final dio = Dio(
       BaseOptions(
         connectTimeout: timeout,
@@ -162,7 +174,7 @@ class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
       createHttpClient: () {
         final client = HttpClient();
         client.connectionTimeout = timeout;
-        client.findProxy = BettboxHttpOverrides.handleFindProxy;
+        client.findProxy = (_) => 'PROXY localhost:$proxyPort';
         return client;
       },
     );
@@ -237,12 +249,14 @@ class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
 
   Future<void> _runCheck() async {
     if (_loading) return;
+    final proxyPort = _activeProxyPort();
+    if (proxyPort == null) return;
     final epoch = ++_checkEpoch;
     final checkedIpNum = ref.read(checkIpNumProvider);
     final checkedNode = globalState.getCurrentOutboundNode();
     _inFlightNode = checkedNode;
     final cancelToken = CancelToken();
-    final dio = _createProxyDio();
+    final dio = _createProxyDio(proxyPort);
     _activeCancelToken = cancelToken;
     _activeDio = dio;
     setState(() => _loading = true);
@@ -256,7 +270,7 @@ class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
         ),
         _fetchTrace(dio, 'https://1.1.1.1/cdn-cgi/trace', cancelToken),
       ]);
-      if (!mounted || epoch != _checkEpoch) return;
+      if (!mounted || epoch != _checkEpoch || cancelToken.isCancelled) return;
 
       final claudeRes = results[0];
       final anthropicRes = results[1];
@@ -283,6 +297,9 @@ class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
 
       // 成功拿到 Claude 出口 IP 后立即广播给驾驶舱总线，供路由追踪等卡片联动使用
       CockpitBus.setClaudeExitIp(claudeIp);
+
+      // 出口 IP 只会发往风控服务一次，发送前再确认内核仍在运行
+      if (_activeProxyPort() != proxyPort) return;
 
       Map<String, dynamic>? riskMap;
       try {
@@ -639,8 +656,8 @@ class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
                 const SizedBox(height: 3),
                 Text(
                   lastError != null
-                      ? '直连探测暂未获取到出口，开启代理后将自动复检，或点击右上角「一键体检」重试'
-                      : '若当前网络已具备外部出口，也可直接点击右上角「一键体检」立即检测',
+                      ? '上次体检未获取到出口，开启代理后将自动复检'
+                      : '开启代理后将自动体检；为避免暴露本机真实 IP，代理关闭时不会发起检测',
                   style: context.textTheme.labelSmall?.copyWith(
                     fontSize: 11,
                     color: context.colorScheme.onSurfaceVariant.withValues(
@@ -669,6 +686,12 @@ class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
     ref.listen<bool>(runTimeProvider.select((s) => s != null), (prev, next) {
       if (prev == false && next) {
         _scheduleAutoCheck(const Duration(milliseconds: 600));
+      } else if (prev == true && !next) {
+        // 内核停止：取消进行中的体检与排队的自动复检，并清除过期的出口 IP 联动
+        _refreshDebounce?.cancel();
+        _pendingRecheck = false;
+        _activeCancelToken?.cancel('core stopped');
+        CockpitBus.setClaudeExitIp(null);
       }
     });
 
@@ -840,7 +863,7 @@ class _ClaudeMonitorCardState extends ConsumerState<ClaudeMonitorCard> {
                         color: Colors.transparent,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(999),
-                          onTap: _loading ? null : _runCheck,
+                          onTap: _loading || !isRunning ? null : _runCheck,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
