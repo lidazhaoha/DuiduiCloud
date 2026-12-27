@@ -384,13 +384,19 @@ class System {
 
   static Future<bool> _isOnReadOnlyMount(String path) async {
     if (path.contains('/AppTranslocation/')) return true;
-    final result = await Process.run('/usr/bin/find', [
-      path,
-      '-prune',
-      '-fstype',
-      'rdonly',
-    ]);
-    return result.stdout.toString().trim().isNotEmpty;
+    try {
+      // macOS BSD find natively checks MNT_RDONLY when given `-fstype rdonly`.
+      final result = await Process.run('/usr/bin/find', [
+        path,
+        '-prune',
+        '-fstype',
+        'rdonly',
+      ]).timeout(const Duration(seconds: 3));
+      return result.exitCode == 0 &&
+          result.stdout.toString().trim().isNotEmpty;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<bool> _isOnNosuidMount(String path) async {
