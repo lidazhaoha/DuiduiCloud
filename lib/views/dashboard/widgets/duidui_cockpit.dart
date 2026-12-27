@@ -753,12 +753,13 @@ class _QuickControlCard extends ConsumerWidget {
     final currentMode = ref.watch(
       patchClashConfigProvider.select((s) => s.mode),
     );
-    final systemProxy = ref.watch(
-      networkSettingProvider.select((s) => s.systemProxy),
-    );
-    final tunEnable = ref.watch(
-      patchClashConfigProvider.select((s) => s.tun.enable),
-    );
+    final isAndroid = system.isAndroid;
+    final systemProxy = isAndroid
+        ? ref.watch(vpnSettingProvider.select((s) => s.systemProxy))
+        : ref.watch(networkSettingProvider.select((s) => s.systemProxy));
+    final tunOrVpnEnable = isAndroid
+        ? ref.watch(vpnSettingProvider.select((s) => s.enable))
+        : ref.watch(patchClashConfigProvider.select((s) => s.tun.enable));
 
     return CommonCard(
       radius: 22,
@@ -848,24 +849,46 @@ class _QuickControlCard extends ConsumerWidget {
                   active: systemProxy,
                   isDark: isDark,
                   onToggle: () {
-                    ref
-                        .read(networkSettingProvider.notifier)
-                        .updateState(
-                          (state) => state.copyWith(systemProxy: !systemProxy),
-                        );
+                    if (isAndroid) {
+                      ref
+                          .read(vpnSettingProvider.notifier)
+                          .updateState(
+                            (state) =>
+                                state.copyWith(systemProxy: !systemProxy),
+                          );
+                    } else {
+                      ref
+                          .read(networkSettingProvider.notifier)
+                          .updateState(
+                            (state) =>
+                                state.copyWith(systemProxy: !systemProxy),
+                          );
+                    }
                   },
                   onOptions: () => showSystemProxySheet(context),
                 ),
                 const SizedBox(width: 10),
                 _toggleTile(
                   context,
-                  title: 'TUN 网卡',
+                  title: isAndroid ? 'VPN 模式' : 'TUN 网卡',
                   subtitle: '已关闭',
                   icon: Icons.shield_outlined,
-                  active: tunEnable,
+                  active: tunOrVpnEnable,
                   isDark: isDark,
-                  onToggle: () => globalState.appController.updateTun(),
-                  onOptions: () => showTunSheet(context),
+                  onToggle: () {
+                    if (isAndroid) {
+                      ref
+                          .read(vpnSettingProvider.notifier)
+                          .updateState(
+                            (state) => state.copyWith(enable: !tunOrVpnEnable),
+                          );
+                    } else {
+                      globalState.appController.updateTun();
+                    }
+                  },
+                  onOptions: () => isAndroid
+                      ? showVpnSheet(context)
+                      : showTunSheet(context),
                 ),
               ],
             ),

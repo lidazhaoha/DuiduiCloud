@@ -73,7 +73,7 @@ suspend fun Service.createBettboxNotificationBuilder(
             if (largeIconBitmap != null) {
                 setLargeIcon(largeIconBitmap)
             }
-            setContentTitle("Bettbox")
+            setContentTitle(getString(R.string.bett_box))
             setContentIntent(pendingIntent)
             setCategory(NotificationCompat.CATEGORY_SERVICE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -104,10 +104,11 @@ fun Service.ensureNotificationChannel(
             isHighPriority -> NotificationManager.IMPORTANCE_HIGH
             else -> NotificationManager.IMPORTANCE_LOW
         }
+        val appTitle = getString(R.string.bett_box)
         val name = when {
-            isSuspended -> "Bettbox Suspended Service"
-            isHighPriority -> "Bettbox High Priority Service"
-            else -> "Bettbox Service"
+            isSuspended -> "$appTitle Suspended Service"
+            isHighPriority -> "$appTitle High Priority Service"
+            else -> "$appTitle Service"
         }
         val newChannel = NotificationChannel(channelId, name, importance).apply {
             setShowBadge(false)

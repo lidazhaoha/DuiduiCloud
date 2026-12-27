@@ -19,6 +19,7 @@ import android.widget.Toast
 import androidx.core.content.getSystemService
 import com.appshub.bettbox.BettboxApplication
 import com.appshub.bettbox.GlobalState
+import com.appshub.bettbox.R
 import com.appshub.bettbox.RunState
 import com.appshub.bettbox.core.Core
 import com.appshub.bettbox.extensions.awaitResult
@@ -817,7 +818,8 @@ data object VpnPlugin {
             startForeground()
         }
         scope.launch(Dispatchers.Main) {
-            Toast.makeText(BettboxApplication.getAppContext(), "Bettbox Suspended", Toast.LENGTH_SHORT).show()
+            val ctx = BettboxApplication.getAppContext()
+            Toast.makeText(ctx, "${ctx.getString(R.string.bett_box)} ${ctx.getString(R.string.core_suspended)}", Toast.LENGTH_SHORT).show()
         }
         ServicePlugin.notifyNetworkChanged()
     }
@@ -844,7 +846,8 @@ data object VpnPlugin {
             (bettBoxService as? BettboxVpnService)?.resetNotificationBuilder()
             performStartCore(options, retry = false, notifyOnFailure = false)
             withContext(Dispatchers.Main) {
-                Toast.makeText(BettboxApplication.getAppContext(), "Bettbox Connected", Toast.LENGTH_SHORT).show()
+                val ctx = BettboxApplication.getAppContext()
+                Toast.makeText(ctx, "${ctx.getString(R.string.bett_box)} ${ctx.getString(R.string.core_connected)}", Toast.LENGTH_SHORT).show()
             }
             ServicePlugin.notifyNetworkChanged()
         }
