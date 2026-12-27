@@ -158,7 +158,7 @@ class BettboxVpnService : VpnService(), BaseServiceInterface {
             }
         }
 
-        setSession("Bettbox")
+        setSession(getString(R.string.bett_box))
         setBlocking(false)
         if (Build.VERSION.SDK_INT >= 29) setMetered(false)
         if (options.allowBypass) allowBypass()

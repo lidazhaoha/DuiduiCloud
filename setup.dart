@@ -1066,15 +1066,13 @@ class BuildCommand extends Command<void> {
             ? ' --build-target-platform ${defaultTargets.join(",")} --description ${standard ? 'standard-universal' : 'universal'}'
             : ',split-per-abi --build-target-platform ${defaultTargets.join(",")}${standard ? ' --description standard' : ''}';
 
-        unawaited(
-          _buildDistributor(
-            target: target,
-            targets: 'apk',
-            args: buildArgs,
-            env: env,
-            suffix: appAssetSuffix,
-            standard: standard,
-          ),
+        await _buildDistributor(
+          target: target,
+          targets: 'apk',
+          args: buildArgs,
+          env: env,
+          suffix: appAssetSuffix,
+          standard: standard,
         );
         return;
       case Target.macos:
