@@ -38,7 +38,7 @@ class _StartButtonState extends ConsumerState<StartButton> {
     });
 
     try {
-      await globalState.appController.updateStatus(newState);
+      await globalState.appController.updateStatus(newState, manual: true);
     } catch (e) {
       commonPrint.error('${newState ? 'Start' : 'Stop'} failed: $e');
     } finally {

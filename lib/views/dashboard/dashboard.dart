@@ -894,7 +894,7 @@ class _DashboardStartSwitchState extends ConsumerState<_DashboardStartSwitch> {
     });
 
     try {
-      await globalState.appController.updateStatus(newState);
+      await globalState.appController.updateStatus(newState, manual: true);
     } catch (e) {
       commonPrint.error('${newState ? 'Start' : 'Stop'} failed: $e');
     } finally {

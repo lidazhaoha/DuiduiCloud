@@ -18,6 +18,7 @@ import (
 	"github.com/metacubex/mihomo/common/yaml"
 	"github.com/metacubex/mihomo/config"
 	LC "github.com/metacubex/mihomo/listener/config"
+	"github.com/metacubex/mihomo/log"
 )
 
 type PatchHost struct {
@@ -57,7 +58,7 @@ const defaultHealthCheckTimeout = 5000
 
 var patchForAndroid = runtime.GOOS == "android"
 
-var protectedProxyNames = []string{"DIRECT", "REJECT", "REJECT-DROP", "COMPATIBLE", "PASS"}
+var protectedProxyNames = []string{"DIRECT", "REJECT", "REJECT-DROP", "COMPATIBLE", "PASS", "PASS-RULE"}
 
 var ruleActionsWithParams = map[string]bool{
 	"GEOIP": true, "IP-ASN": true, "SRC-IP-ASN": true, "IP-CIDR": true,
@@ -77,8 +78,13 @@ func hasPatchValue(data json.RawMessage) bool {
 	return len(data) > 0 && string(data) != "null"
 }
 
+const defaultGlobalUA = "ClashMetaForAndroid/2.12.33 Bettbox"
+
 func applyPatch(raw *config.RawConfig, params *PatchParams) (string, error) {
 	defaults := config.DefaultRawConfig()
+	if raw.GlobalUA == defaults.GlobalUA {
+		raw.GlobalUA = defaultGlobalUA
+	}
 	if hasPatchValue(params.General) {
 		if err := yaml.Unmarshal(params.General, raw); err != nil {
 			return "", fmt.Errorf("patch general: %w", err)
@@ -87,8 +93,11 @@ func applyPatch(raw *config.RawConfig, params *PatchParams) (string, error) {
 			GlobalUA *string `json:"global-ua"`
 		}
 		if err := json.Unmarshal(params.General, &nullable); err == nil && nullable.GlobalUA == nil {
-			raw.GlobalUA = defaults.GlobalUA
+			raw.GlobalUA = defaultGlobalUA
 		}
+	}
+	if strings.TrimSpace(raw.Tun.CongestionController) == "" {
+		raw.Tun.CongestionController = "bbr3"
 	}
 	restrictProfileServices(raw, defaults)
 	if hasPatchValue(params.GeoXUrl) {
@@ -141,10 +150,7 @@ func applyPatch(raw *config.RawConfig, params *PatchParams) (string, error) {
 	patchProxies(raw)
 
 	rules := raw.Rule
-	var overrideSlice []string
-	if params.OverrideRules != nil {
-		overrideSlice = params.OverrideRules.Rules
-	}
+	overrideSlice := resolveOverrideRules(raw, params.OverrideRules)
 	sharedSlice := resolveSharedRules(raw, params.SharedRules)
 	if len(params.PrependRules) > 0 || len(overrideSlice) > 0 || len(sharedSlice) > 0 {
 		merged := make([]string, 0, len(params.PrependRules)+len(overrideSlice)+len(sharedSlice)+len(rules))
@@ -687,10 +693,7 @@ func selectGlobalTarget(groups []map[string]any, rules []string) string {
 	return ""
 }
 
-func resolveSharedRules(raw *config.RawConfig, shared *PatchSharedRules) []string {
-	if shared == nil || len(shared.Rules) == 0 {
-		return nil
-	}
+func ruleTargets(raw *config.RawConfig) map[string]bool {
 	targets := make(map[string]bool, len(protectedProxyNames)+len(raw.Proxy)+len(raw.ProxyGroup))
 	for _, name := range protectedProxyNames {
 		targets[name] = true
@@ -705,18 +708,49 @@ func resolveSharedRules(raw *config.RawConfig, shared *PatchSharedRules) []strin
 			targets[name] = true
 		}
 	}
+	return targets
+}
+
+func hasRuleSource(raw *config.RawConfig, rule parsedRule) bool {
+	switch rule.action {
+	case "SUB-RULE":
+		_, ok := raw.SubRules[rule.subRule]
+		return ok
+	case "RULE-SET":
+		_, ok := raw.RuleProvider[rule.content]
+		return ok
+	default:
+		return true
+	}
+}
+
+func resolveOverrideRules(raw *config.RawConfig, override *PatchRules) []string {
+	if override == nil || len(override.Rules) == 0 {
+		return nil
+	}
+	targets := ruleTargets(raw)
+	rules := make([]string, 0, len(override.Rules))
+	for _, value := range override.Rules {
+		rule := parseRule(value)
+		if !hasRuleSource(raw, rule) || (rule.hasTarget && rule.target != "GLOBAL" && !targets[rule.target]) {
+			log.Warnln("[APP] skip invalid override rule: %s", value)
+			continue
+		}
+		rules = append(rules, value)
+	}
+	return rules
+}
+
+func resolveSharedRules(raw *config.RawConfig, shared *PatchSharedRules) []string {
+	if shared == nil || len(shared.Rules) == 0 {
+		return nil
+	}
+	targets := ruleTargets(raw)
 	rules := make([]string, 0, len(shared.Rules))
 	for _, value := range shared.Rules {
 		rule := parseRule(value)
-		switch rule.action {
-		case "SUB-RULE":
-			if _, ok := raw.SubRules[rule.subRule]; !ok {
-				continue
-			}
-		case "RULE-SET":
-			if _, ok := raw.RuleProvider[rule.content]; !ok {
-				continue
-			}
+		if !hasRuleSource(raw, rule) {
+			continue
 		}
 		if rule.hasTarget && !targets[rule.target] {
 			if !targets[shared.Fallback] {

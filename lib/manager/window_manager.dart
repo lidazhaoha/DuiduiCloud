@@ -119,6 +119,11 @@ class _WindowContainerState extends ConsumerState<WindowManager>
   }
 
   @override
+  void onPreciseScrollChanged(bool isPrecise) {
+    DesktopSmoothScroll.setNativePreciseScroll(isPrecise);
+  }
+
+  @override
   Future<void> onShouldTerminate() async {
     await globalState.appController.handleExit();
     super.onShouldTerminate();
@@ -181,18 +186,20 @@ class _WindowContainerState extends ConsumerState<WindowManager>
   }
 
   @override
-  void onWindowFocus() {
-    if (globalState.backgroundMode.value) {
-      globalState.handleForeground();
-      _scheduleRenderToggle(true);
-      unawaited(globalState.resumeForegroundUpdates());
-      unawaited(globalState.appController.syncWakelockIfNeeded());
-    }
+  void onWindowFocus() async {
     super.onWindowFocus();
+    render?.resume();
+    if (!globalState.backgroundMode.value) return;
+    if (!(await window?.isVisible ?? false)) return;
+    globalState.handleForeground();
+    _scheduleRenderToggle(true);
+    unawaited(globalState.resumeForegroundUpdates());
+    unawaited(globalState.appController.syncWakelockIfNeeded());
   }
 
   @override
   void onWindowRestore() {
+    render?.resume();
     globalState.handleForeground();
     _scheduleRenderToggle(true);
     unawaited(globalState.resumeForegroundUpdates());

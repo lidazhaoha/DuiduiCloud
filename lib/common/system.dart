@@ -200,6 +200,10 @@ class System {
     }
 
     if (system.isMacOS) {
+      if (await _isOnReadOnlyMount(appPath.corePath)) {
+        globalState.showNotifier(appLocalizations.coreMountReadOnly);
+        return AuthorizeCode.error;
+      }
       var quarantineCleared = true;
       const quarantineAttr = 'com.apple.quarantine';
       final core = _shellEscape(appPath.corePath);
@@ -376,6 +380,17 @@ class System {
     commonPrint.log('Polkit rule ${stdout.trim()}', module: 'System');
     final prefs = await preferences.sharedPreferencesCompleter.future;
     await prefs?.setBool(_polkitRuleSettledKey, true);
+  }
+
+  static Future<bool> _isOnReadOnlyMount(String path) async {
+    if (path.contains('/AppTranslocation/')) return true;
+    final result = await Process.run('/usr/bin/find', [
+      path,
+      '-prune',
+      '-fstype',
+      'rdonly',
+    ]);
+    return result.stdout.toString().trim().isNotEmpty;
   }
 
   static Future<bool> _isOnNosuidMount(String path) async {
@@ -1143,7 +1158,7 @@ class MacOS {
         serviceName,
         if (servers.isNotEmpty) ...servers,
         if (servers.isEmpty) 'Empty',
-      ]);
+      ]).timeout(const Duration(seconds: 3));
       if (result.exitCode != 0) {
         commonPrint.warn(
           'Restore system DNS failed: ${result.stderr.toString().trim()}',

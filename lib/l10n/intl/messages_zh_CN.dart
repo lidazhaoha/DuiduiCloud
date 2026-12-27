@@ -2099,5 +2099,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "zerotierDesc": MessageLookupByLibrary.simpleMessage(
       "填写网络 ID 加入 ZeroTier 网络",
     ),
+    "coreMountReadOnly": MessageLookupByLibrary.simpleMessage(
+      "应用正在只读位置运行，无法启用 TUN。请将应用移到“应用程序”文件夹后重新打开",
+    ),
+    "disableQuicBypassDirect": MessageLookupByLibrary.simpleMessage("绕过直连"),
+    "disableQuicBypassDirectDesc": MessageLookupByLibrary.simpleMessage(
+      "自动放行网络中的直连 QUIC 流量",
+    ),
   };
 }

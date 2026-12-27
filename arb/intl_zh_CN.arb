@@ -1428,5 +1428,8 @@
   "overlayCommentZerotierNetwork": "必填，在 ZeroTier 控制台复制 16 位网络 ID",
   "overlayCommentEasytierNetwork": "必填，与其他设备保持一致的网络名和密钥",
   "overlayCommentEasytierDhcp": "自动分配 IPv4 地址，也可改用 ipv4 手动指定",
-  "overlayCommentEasytierPeers": "入口节点，可替换为自建服务器地址"
+  "overlayCommentEasytierPeers": "入口节点，可替换为自建服务器地址",
+  "coreMountReadOnly": "应用正在只读位置运行，无法启用 TUN。请将应用移到“应用程序”文件夹后重新打开",
+  "disableQuicBypassDirect": "绕过直连",
+  "disableQuicBypassDirectDesc": "自动放行网络中的直连 QUIC 流量"
 }

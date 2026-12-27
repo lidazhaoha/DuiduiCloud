@@ -184,60 +184,6 @@ TextSpan _metaSpan(Log log, _LogMetrics metrics, _LogColors colors) {
   );
 }
 
-class _LogScrollPosition extends ScrollPositionWithSingleContext {
-  _LogScrollPosition({
-    required super.physics,
-    required super.context,
-    super.initialPixels,
-    super.keepScrollOffset,
-    super.oldPosition,
-    super.debugLabel,
-  });
-
-  void shiftBy(double delta) {
-    final current = activity;
-    if (current is DragScrollActivity) {
-      correctBy(delta);
-      return;
-    }
-    if (current is BallisticScrollActivity &&
-        pixels + delta <= maxScrollExtent) {
-      final velocity = current.velocity;
-      correctBy(delta);
-      goBallistic(velocity);
-      return;
-    }
-    jumpTo(pixels + delta);
-  }
-}
-
-class _LogScrollController extends ScrollController {
-  @override
-  ScrollPosition createScrollPosition(
-    ScrollPhysics physics,
-    ScrollContext context,
-    ScrollPosition? oldPosition,
-  ) {
-    return _LogScrollPosition(
-      physics: physics,
-      context: context,
-      initialPixels: initialScrollOffset,
-      keepScrollOffset: keepScrollOffset,
-      oldPosition: oldPosition,
-      debugLabel: debugLabel,
-    );
-  }
-
-  void shiftBy(double delta) {
-    final current = position;
-    if (current is _LogScrollPosition) {
-      current.shiftBy(delta);
-      return;
-    }
-    jumpTo(offset + delta);
-  }
-}
-
 class LogsView extends ConsumerStatefulWidget {
   const LogsView({super.key});
 
@@ -248,11 +194,13 @@ class LogsView extends ConsumerStatefulWidget {
 class _LogsViewState extends ConsumerState<LogsView>
     with WidgetsBindingObserver {
   var _autoScroll = false;
+  var _isStreaming = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    globalState.backgroundMode.addListener(_handleBackgroundModeChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.afterRouteTransition(_initLogs);
@@ -260,12 +208,29 @@ class _LogsViewState extends ConsumerState<LogsView>
   }
 
   void _initLogs() async {
-    if (!mounted) return;
+    if (!mounted || globalState.backgroundMode.value || _isStreaming) {
+      return;
+    }
+    _isStreaming = true;
     clashCore.startLog();
     final history = await clashCore.getLogs();
-    if (!mounted) return;
+    if (!mounted || globalState.backgroundMode.value) return;
     if (history.isNotEmpty) {
       ref.read(logsProvider.notifier).mergeHistory(history);
+    }
+  }
+
+  void _stopLogs() {
+    if (!_isStreaming) return;
+    _isStreaming = false;
+    clashCore.stopLog();
+  }
+
+  void _handleBackgroundModeChanged() {
+    if (globalState.backgroundMode.value) {
+      _stopLogs();
+    } else {
+      _initLogs();
     }
   }
 
@@ -273,7 +238,7 @@ class _LogsViewState extends ConsumerState<LogsView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      clashCore.stopLog();
+      _stopLogs();
     } else if (state == AppLifecycleState.resumed) {
       _initLogs();
     }
@@ -281,8 +246,9 @@ class _LogsViewState extends ConsumerState<LogsView>
 
   @override
   void dispose() {
+    globalState.backgroundMode.removeListener(_handleBackgroundModeChanged);
     WidgetsBinding.instance.removeObserver(this);
-    clashCore.stopLog();
+    _stopLogs();
     super.dispose();
   }
 
@@ -442,7 +408,7 @@ class LogsConsole extends ConsumerStatefulWidget {
 }
 
 class _LogsConsoleState extends ConsumerState<LogsConsole> {
-  late final _LogScrollController _scrollController;
+  late final ShiftableScrollController _scrollController;
   final _newCount = ValueNotifier<int>(0);
   var _heights = Expando<double>();
   var _rows = Expando<Widget>();
@@ -456,7 +422,7 @@ class _LogsConsoleState extends ConsumerState<LogsConsole> {
   @override
   void initState() {
     super.initState();
-    _scrollController = _LogScrollController()..addListener(_handleScroll);
+    _scrollController = ShiftableScrollController()..addListener(_handleScroll);
   }
 
   @override

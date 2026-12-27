@@ -302,10 +302,10 @@ class ClashCore {
     );
   }
 
-  Future<List<TrackerInfo>> getConnections() async {
+  Future<List<TrackerInfo>?> getConnections() async {
     final res = await clashInterface.getConnections();
     if (res.isEmpty) {
-      return [];
+      return null;
     }
     try {
       return await Isolate.run<List<TrackerInfo>>(() {
@@ -316,7 +316,7 @@ class ClashCore {
       });
     } catch (e) {
       commonPrint.warn('Parse connections failed: $e');
-      return [];
+      return null;
     }
   }
 
@@ -370,9 +370,6 @@ class ClashCore {
 
   Future<bool> checkDialerUdp(String name) async =>
       await clashInterface.checkDialerUdp(name);
-
-  Future<List<String>> getDialerDependents(String groupName) async =>
-      await clashInterface.getDialerDependents(groupName);
 
   void resetConnections() {
     _forget(clashInterface.resetConnections(), 'resetConnections');

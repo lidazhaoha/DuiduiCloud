@@ -268,6 +268,10 @@ class GlobalState {
     if (tasks != null) {
       this.tasks = tasks;
     }
+    if (backgroundMode.value && !_keepBackgroundTrafficUpdates) {
+      stopUpdateTasks();
+      return;
+    }
     final token = ++_taskLoopToken;
     timer?.cancel();
     timer = null;
@@ -1285,8 +1289,6 @@ class GlobalState {
           if (system.isAndroid)
             'AND,((DST-PORT,853),(IP-CIDR,198.51.100.0/30,no-resolve)),REJECT',
         ],
-        if (config.vpnProps.disableQuic && !profile.isManaged)
-          'AND,((NETWORK,UDP),(DST-PORT,443)),REJECT',
       ],
       'disabled-groups': scriptActive
           ? const []

@@ -298,7 +298,7 @@ class Proxy extends ProxyPlatform {
       _macosNetworksetupPath,
       args,
       environment: _macosLocaleEnv,
-    );
+    ).timeout(const Duration(seconds: 3));
   }
 
   static bool _isExcludedMacosServiceName(String name) {

@@ -75,11 +75,10 @@ func TestApplyPatchGeneral(t *testing.T) {
 	if _, err := applyPatch(rawCfg, params); err != nil {
 		t.Fatal(err)
 	}
-	defaults := config.DefaultRawConfig()
 	if rawCfg.Mode != tunnel.Global || rawCfg.LogLevel != log.DEBUG || rawCfg.MixedPort != 7891 {
 		t.Errorf("general values were not applied: %v %v %d", rawCfg.Mode, rawCfg.LogLevel, rawCfg.MixedPort)
 	}
-	if rawCfg.GlobalUA != defaults.GlobalUA {
+	if rawCfg.GlobalUA != defaultGlobalUA {
 		t.Errorf("null global-ua should fall back to the default, got %q", rawCfg.GlobalUA)
 	}
 	if rawCfg.Secret != "keep" {
@@ -125,8 +124,10 @@ func TestApplyPatchTunDNSMode(t *testing.T) {
 func TestApplyPatchTunCongestionController(t *testing.T) {
 	general := `{"general":{"tun":{"enable":true,"stack":"mips"}}}`
 	cases := map[string]string{
-		"tun:\n  congestion-controller: bbr\n": "bbr",
-		"mode: rule\n":                         "",
+		"tun:\n  congestion-controller: cubic\n": "cubic",
+		"tun:\n  congestion-controller: bbr\n":   "bbr",
+		"tun:\n  congestion-controller: \"  \"\n": "bbr3",
+		"mode: rule\n":                           "bbr3",
 	}
 	for profile, want := range cases {
 		rawCfg := parsePatchProfile(t, profile)
@@ -803,7 +804,13 @@ rules:
 	params := patchParams(t, `{
 		"general": {"mode": "rule"},
 		"prepend-rules": ["DOMAIN,first.com,DIRECT"],
-		"override-rules": {"rules": ["DOMAIN,own.com,香港"]},
+		"override-rules": {"rules": [
+			"DOMAIN,own.com,香港",
+			"IP-CIDR,10.0.0.0/24,EasyTier,no-resolve",
+			"DOMAIN,g.com,GLOBAL",
+			"DOMAIN,p.com,PASS-RULE",
+			"RULE-SET,missing,DIRECT"
+		]},
 		"shared-rules": {"fallback": "默认代理", "rules": [
 			"PROCESS-NAME,com.twitter.android,香港",
 			"DOMAIN-SUFFIX,jp.com,日本",
@@ -820,6 +827,8 @@ rules:
 	want := []string{
 		"DOMAIN,first.com,DIRECT",
 		"DOMAIN,own.com,香港",
+		"DOMAIN,g.com,GLOBAL",
+		"DOMAIN,p.com,PASS-RULE",
 		"PROCESS-NAME,com.twitter.android,香港",
 		"DOMAIN-SUFFIX,jp.com,默认代理",
 		"IP-CIDR,1.1.1.1/32,默认代理,no-resolve",
@@ -842,7 +851,8 @@ rules:
 	}
 	want = []string{
 		"DOMAIN,first.com,DIRECT",
-		"DOMAIN,own.com,香港",
+		"DOMAIN,g.com,GLOBAL",
+		"DOMAIN,p.com,PASS-RULE",
 		"DOMAIN,direct.com,DIRECT",
 		"MATCH,DIRECT",
 	}
