@@ -864,13 +864,7 @@ class _QuickControlCard extends ConsumerWidget {
                   icon: Icons.shield_outlined,
                   active: tunEnable,
                   isDark: isDark,
-                  onToggle: () {
-                    ref
-                        .read(patchClashConfigProvider.notifier)
-                        .updateState(
-                          (state) => state.copyWith.tun(enable: !tunEnable),
-                        );
-                  },
+                  onToggle: () => globalState.appController.updateTun(),
                   onOptions: () => showTunSheet(context),
                 ),
               ],

@@ -12279,6 +12279,36 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `The app is running from a read-only location, so TUN cannot be enabled. Move it to the Applications folder and reopen it`
+  String get coreMountReadOnly {
+    return Intl.message(
+      'The app is running from a read-only location, so TUN cannot be enabled. Move it to the Applications folder and reopen it',
+      name: 'coreMountReadOnly',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Bypass Direct`
+  String get disableQuicBypassDirect {
+    return Intl.message(
+      'Bypass Direct',
+      name: 'disableQuicBypassDirect',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Automatically allow direct QUIC traffic`
+  String get disableQuicBypassDirectDesc {
+    return Intl.message(
+      'Automatically allow direct QUIC traffic',
+      name: 'disableQuicBypassDirectDesc',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

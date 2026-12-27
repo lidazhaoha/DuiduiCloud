@@ -2,16 +2,15 @@ package main
 
 import (
 	b "bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/netip"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -21,22 +20,24 @@ import (
 	"github.com/metacubex/mihomo/adapter/inbound"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/adapter/provider"
-	"github.com/metacubex/mihomo/common/batch"
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/mmdb"
+	"github.com/metacubex/mihomo/component/profile/cachefile"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
-	"github.com/metacubex/mihomo/constant/features"
 	cp "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub"
 	"github.com/metacubex/mihomo/hub/route"
 	"github.com/metacubex/mihomo/listener"
+	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/log"
 	rp "github.com/metacubex/mihomo/rules/provider"
 	"github.com/metacubex/mihomo/tunnel"
 )
+
+const healthCheckStartHold = 5 * time.Second
 
 var (
 	currentConfig    *config.Config
@@ -44,7 +45,7 @@ var (
 	version          = 0
 	isRunning        = false
 	runLock          sync.Mutex
-	mBatch, _        = batch.New[bool](context.Background(), batch.WithConcurrencyNum[bool](50))
+	asyncDelaySlots  = make(chan struct{}, 50)
 )
 
 func getExternalProvidersRaw() map[string]cp.Provider {
@@ -109,6 +110,22 @@ func sideUpdateExternalProvider(p cp.Provider, bytes []byte) error {
 	}
 }
 
+func renewInboundListeners() {
+	if currentConfig == nil || currentRawConfig == nil || len(currentConfig.Listeners) == 0 {
+		return
+	}
+	listeners := make(map[string]constant.InboundListener, len(currentRawConfig.Listeners))
+	for _, mapping := range currentRawConfig.Listeners {
+		inbound, err := listener.ParseListener(mapping)
+		if err != nil {
+			log.Warnln("[APP] renew listener failed: %v", err)
+			continue
+		}
+		listeners[inbound.Name()] = inbound
+	}
+	currentConfig.Listeners = listeners
+}
+
 func updateListeners() {
 	if !isRunning {
 		return
@@ -133,7 +150,7 @@ func updateListeners() {
 	listener.ReCreateShadowSocks(general.ShadowSocksConfig, tunnel.Tunnel)
 	listener.ReCreateVmess(general.VmessConfig, tunnel.Tunnel)
 	listener.ReCreateTuic(general.TuicServer, tunnel.Tunnel)
-	if !features.Android {
+	if runtime.GOOS != "android" {
 		if general.Tun.Enable {
 			syncTunInet6(currentConfig, currentTunInet6)
 		}
@@ -142,7 +159,37 @@ func updateListeners() {
 }
 
 func stopListeners() {
-	listener.StopListener()
+	listener.ReCreateHTTP(0, nil)
+	listener.ReCreateSocks(0, nil)
+	listener.ReCreateRedir(0, nil)
+	listener.ReCreateTProxy(0, nil)
+	listener.ReCreateMixed(0, nil)
+	listener.ReCreateShadowSocks("", nil)
+	listener.ReCreateVmess("", nil)
+	listener.ReCreateTuic(LC.TuicServer{}, nil)
+	listener.ReCreateTun(LC.Tun{}, nil)
+	listener.PatchTunnel(nil, nil)
+	listener.PatchInboundListeners(map[string]constant.InboundListener{}, nil, true)
+}
+
+func clearRestoredURLTestPicks() {
+	mapping := cachefile.Cache().SelectedMap()
+	for name, proxy := range tunnel.Proxies() {
+		outbound, ok := proxy.(*adapter.Proxy)
+		if !ok || outbound.Type() != constant.URLTest {
+			continue
+		}
+		selector, ok := outbound.ProxyAdapter.(outboundgroup.SelectAble)
+		if !ok {
+			continue
+		}
+		if mapping != nil {
+			if selected, exist := mapping[name]; exist && selected != "" {
+				cachefile.Cache().SetSelected(name, "")
+			}
+		}
+		selector.ForceSet("")
+	}
 }
 
 func patchSelectGroup(mapping map[string]string) {
@@ -179,7 +226,12 @@ func readFile(path string) ([]byte, error) {
 		return nil, err
 	}
 	defer file.Close()
-	return io.ReadAll(file)
+	var buf b.Buffer
+	if info, err := file.Stat(); err == nil && info.Mode().IsRegular() && info.Size() < 1<<30 {
+		buf.Grow(int(info.Size()) + b.MinRead)
+	}
+	_, err = buf.ReadFrom(file)
+	return buf.Bytes(), err
 }
 
 func updateConfig(params *UpdateParams) {
@@ -193,6 +245,9 @@ func updateConfig(params *UpdateParams) {
 	wasDebug := general.LogLevel == log.DEBUG
 	if params.MixedPort != nil {
 		general.MixedPort = *params.MixedPort
+	}
+	if params.AllowLan != nil {
+		general.AllowLan = *params.AllowLan
 	}
 	if params.Sniffing != nil {
 		general.Sniffing = *params.Sniffing
@@ -503,7 +558,7 @@ func setupConfig(params *SetupParams) (global string, err error) {
 	}()
 	cancelDelayBatches()
 
-	constant.DefaultTestURL = params.TestURL
+	constant.SetDefaultTestURL(params.TestURL)
 
 	prepareStart := time.Now()
 	prepared, err := prepareSetup(params)
@@ -519,7 +574,12 @@ func setupConfig(params *SetupParams) (global string, err error) {
 	currentRawConfig = residentRawConfig(prepared.rawCfg)
 	geoDataLock.Unlock()
 	currentTunInet6 = prepared.tunInet6
+	rememberGroupNows(nil)
+	if !isRunning {
+		provider.HoldHealthChecks(healthCheckStartHold)
+	}
 	hub.ApplyConfig(currentConfig)
+	clearRestoredURLTestPicks()
 	closeIdleOutbounds(oldProxies, oldProviders)
 	closeStaleWireGuards(oldProxies, oldProviders)
 	resetGroupShapes()

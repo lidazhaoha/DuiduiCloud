@@ -179,13 +179,7 @@ class TUNButton extends StatelessWidget {
 
                   return Switch(
                     value: enable,
-                    onChanged: (value) {
-                      ref
-                          .read(patchClashConfigProvider.notifier)
-                          .updateState(
-                            (state) => state.copyWith.tun(enable: value),
-                          );
-                    },
+                    onChanged: (_) => globalState.appController.updateTun(),
                   );
                 },
               ),

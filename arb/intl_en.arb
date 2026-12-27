@@ -1427,5 +1427,8 @@
   "overlayCommentZerotierNetwork": "Required; copy the 16-character network ID from the ZeroTier console",
   "overlayCommentEasytierNetwork": "Required; network name and secret shared with your peers",
   "overlayCommentEasytierDhcp": "Auto-assign IPv4 address, or set ipv4 manually",
-  "overlayCommentEasytierPeers": "Entry peer; can be replaced with your own server"
+  "overlayCommentEasytierPeers": "Entry peer; can be replaced with your own server",
+  "coreMountReadOnly": "The app is running from a read-only location, so TUN cannot be enabled. Move it to the Applications folder and reopen it",
+  "disableQuicBypassDirect": "Bypass Direct",
+  "disableQuicBypassDirectDesc": "Automatically allow direct QUIC traffic"
 }

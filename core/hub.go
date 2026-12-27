@@ -25,6 +25,7 @@ import (
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	adapterProvider "github.com/metacubex/mihomo/adapter/provider"
 	"github.com/metacubex/mihomo/common/observable"
 	"github.com/metacubex/mihomo/common/utils"
 	"github.com/metacubex/mihomo/common/yaml"
@@ -32,13 +33,13 @@ import (
 	"github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/iface"
 	"github.com/metacubex/mihomo/component/mmdb"
+	"github.com/metacubex/mihomo/component/profile/cachefile"
 	"github.com/metacubex/mihomo/component/resolver"
-	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
 	cp "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub/executor"
-	"github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/hub/route"
 	"github.com/metacubex/mihomo/log"
 	mihomoNtp "github.com/metacubex/mihomo/ntp/ntp"
 	rulesProvider "github.com/metacubex/mihomo/rules/provider"
@@ -101,6 +102,7 @@ func handleStartListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	isRunning = true
+	adapterProvider.HoldHealthChecks(healthCheckStartHold)
 	updateListeners()
 	resolver.ResetConnection()
 	return true
@@ -110,7 +112,8 @@ func handleStopListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	isRunning = false
-	listener.StopListener()
+	stopListeners()
+	renewInboundListeners()
 	resetOverlays(tunnel.Proxies(), tunnel.Providers())
 	toolbox.FlushTrafficStats()
 	return true
@@ -175,7 +178,7 @@ func handleValidateConfig(params *ValidateConfigParams) string {
 		if err != nil {
 			return err.Error()
 		}
-		if constant.DefaultTestURL == params.Setup.TestURL && len(overlayProxies(prepared.cfg.Proxies, prepared.cfg.Providers)) == 0 {
+		if constant.DefaultTestURL() == params.Setup.TestURL && len(overlayProxies(prepared.cfg.Proxies, prepared.cfg.Providers)) == 0 {
 			storePreparedSetup(prepared)
 			return ""
 		}
@@ -292,6 +295,10 @@ func orderedGroupNames(proxies map[string]constant.Proxy) []string {
 }
 
 func marshalProxies(proxies map[string]constant.Proxy) ([]byte, error) {
+	return marshalProxiesAt(proxies, currentGroupsChangeSeq())
+}
+
+func marshalProxiesAt(proxies map[string]constant.Proxy, seq uint64) ([]byte, error) {
 	groupNames := orderedGroupNames(proxies)
 	payload := proxiesPayload{
 		Names:  make([]string, 0, len(proxies)),
@@ -343,7 +350,7 @@ func marshalProxies(proxies map[string]constant.Proxy) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	rememberGroupNows(nows)
+	rememberGroupNowsAt(nows, seq, true)
 	return data, nil
 }
 
@@ -353,7 +360,8 @@ func handleGetProxies() string {
 	if !isInit {
 		return ""
 	}
-	bytes, err := marshalProxies(tunnel.Proxies())
+	seq := currentGroupsChangeSeq()
+	bytes, err := marshalProxiesAt(tunnel.Proxies(), seq)
 	if err != nil {
 		log.Errorln("[APP] marshal proxies error: %v", err)
 		return ""
@@ -481,11 +489,13 @@ func testProxyDelay(ctx context.Context, name, testUrl string, timeout int64) De
 }
 
 func handleAsyncTestDelay(paramsString string, fn func(string)) {
-	mBatch.Go(paramsString, func() (bool, error) {
+	go func() {
+		asyncDelaySlots <- struct{}{}
+		defer func() { <-asyncDelaySlots }()
 		var params = &TestDelayParams{}
 		if err := json.Unmarshal([]byte(paramsString), params); err != nil {
 			fn("")
-			return false, nil
+			return
 		}
 		testUrl := delayTestURL(params.TestUrl)
 		ctx, batch := startDelayBatch([]delayTarget{{Name: params.ProxyName, Url: testUrl}})
@@ -493,8 +503,7 @@ func handleAsyncTestDelay(paramsString string, fn func(string)) {
 		finishDelayBatch(batch)
 		data, _ := json.Marshal(delay)
 		fn(string(data))
-		return false, nil
-	})
+	}()
 }
 
 func handleCloseConnections() bool {
@@ -585,12 +594,6 @@ func dialerDependents(groupName string) []string {
 	return names
 }
 
-func handleGetDialerDependents(groupName string) []string {
-	runLock.Lock()
-	defer runLock.Unlock()
-	return dialerDependents(groupName)
-}
-
 func handleCloseGroupConnections(groupName string) bool {
 	runLock.Lock()
 	defer runLock.Unlock()
@@ -670,19 +673,19 @@ func handleUpdateGeoData(geoType string, geoName string, fn func(value string)) 
 		path := constant.Path.Resolve(geoName)
 		switch geoType {
 		case "MMDB":
-			err := updater.UpdateMMDBWithPath(path)
+			err := updateMMDBWithPath(path)
 			if err != nil {
 				fn(err.Error())
 				return
 			}
 		case "ASN":
-			err := updater.UpdateASNWithPath(path)
+			err := updateASNWithPath(path)
 			if err != nil {
 				fn(err.Error())
 				return
 			}
 		case "GeoSite":
-			err := updater.UpdateGeoSiteWithPath(path)
+			err := updateGeoSiteWithPath(path)
 			if err != nil {
 				fn(err.Error())
 				return
@@ -801,6 +804,7 @@ func recordLogHistory(entry logEntry) {
 	logHistoryLock.Lock()
 	defer logHistoryLock.Unlock()
 	if len(logHistory) >= maxLogHistory {
+		logHistory[0] = logEntry{}
 		logHistory = logHistory[1:]
 	}
 	logHistory = append(logHistory, entry)
@@ -826,7 +830,7 @@ func ensureLogSubscriber() {
 			entry := logEntry{Event: logData, Time: time.Now().UnixMilli()}
 			recordLogHistory(entry)
 			if !isStreamingLogs.Load() {
-				if logData.LogLevel != log.ERROR {
+				if logData.LogLevel != log.ERROR || !isPushForeground() {
 					continue
 				}
 			}
@@ -1041,6 +1045,10 @@ func handleGetMode() string {
 
 func handleSetState(params string) {
 	_ = json.Unmarshal([]byte(params), state.CurrentState)
+	tunnel.SetBlockQUIC(
+		state.CurrentState.VpnProps.DisableQuic,
+		state.CurrentState.VpnProps.DisableQuicBypassDirect,
+	)
 	toolbox.ConfigureTrafficStats(
 		state.CurrentState.TrafficStats,
 		state.CurrentState.CurrentProfileName,
@@ -1384,6 +1392,7 @@ func handleSuspend(mode int) bool {
 		})
 		resetOverlays(tunnel.Proxies(), tunnel.Providers())
 		closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
+		cachefile.FlushPendingFakeIP()
 
 		freeCoreMemory(true)
 		currentSuspendMode = 1
@@ -1395,6 +1404,7 @@ func handleSuspend(mode int) bool {
 		log.Infoln("[APP] Doze suspend mode enabled")
 		pauseHealthChecks()
 		closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
+		cachefile.FlushPendingFakeIP()
 		toolbox.SuspendTrafficStats(true)
 		freeCoreMemory(true)
 		currentSuspendMode = 2
@@ -1437,12 +1447,22 @@ func handleSuspend(mode int) bool {
 }
 
 func init() {
+	route.SetEmbedMode(true)
 	adapter.UrlTestHook = func(url string, name string, delay uint16) {
 		value := int32(-1)
 		if delay != 0 {
 			value = int32(delay)
 		}
 		pushDelay(Delay{Url: url, Name: name, Value: value})
+	}
+	route.SwitchProxiesCallback = func(string, string) {
+		notifyGroupsChanged(true)
+	}
+	route.StateChangedCallback = func() {
+		notifyGroupsChanged(true)
+	}
+	adapterProvider.OnProxiesUpdated = func(string) {
+		notifyGroupsChanged(false)
 	}
 	statistic.DefaultRequestNotify = func(c statistic.Tracker) {
 		info := c.Info()
@@ -1465,6 +1485,7 @@ func recordRequestHistory(info *statistic.TrackerInfo) {
 	requestHistoryLock.Lock()
 	defer requestHistoryLock.Unlock()
 	if len(requestHistory) >= maxRequestHistory {
+		requestHistory[0] = nil
 		requestHistory = requestHistory[1:]
 	}
 	requestHistory = append(requestHistory, info)

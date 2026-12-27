@@ -135,15 +135,37 @@ class Build {
   }
 
   static String getTags(BuildItem buildItem, {bool standard = false}) {
+    final tags = <String>[];
     if (!standard) {
-      return 'no_easytier,no_tailscale,no_zerotier,no_fake_tcp,with_low_memory';
+      tags.addAll([
+        'no_easytier',
+        'no_tailscale',
+        'no_zerotier',
+        'no_fake_tcp',
+        'with_low_memory',
+      ]);
+    } else {
+      tags.add('with_gvisor');
+      if (buildItem.target == Target.android &&
+          buildItem.archName == 'armeabi-v7a') {
+        tags.add('with_low_memory');
+      }
     }
-    final baseTags = 'with_gvisor';
-    if (buildItem.target == Target.android &&
-        buildItem.archName == 'armeabi-v7a') {
-      return '$baseTags,with_low_memory';
+    if (buildItem.target == Target.android) {
+      tags.add('cmfa');
     }
-    return baseTags;
+    return tags.join(',');
+  }
+
+  static Future<bool> _supportsNoGreenTeaGC() async {
+    try {
+      final res = await Process.run('go', ['version']);
+      final match = RegExp(r'go1\.(\d+)').firstMatch(res.stdout.toString());
+      final minor = int.tryParse(match?.group(1) ?? '');
+      return minor != null && minor >= 25;
+    } catch (_) {
+      return false;
+    }
   }
 
   static String tagsMarkerPath(BuildItem buildItem) => join(
@@ -232,6 +254,7 @@ class Build {
     final resolvedVersion = await resolveCoreVersion(
       explicitVersion: coreVersion,
     );
+    final useNoGreenTeaGC = await _supportsNoGreenTeaGC();
 
     final items = buildItems.where((element) {
       return element.target == target &&
@@ -255,6 +278,9 @@ class Build {
       corePaths.add(outPath);
 
       final Map<String, String> env = {};
+      if (useNoGreenTeaGC) {
+        env['GOEXPERIMENT'] = 'nogreenteagc';
+      }
       env['GOOS'] = item.target.os;
       if (item.arch != null) {
         env['GOARCH'] = item.arch!.name;

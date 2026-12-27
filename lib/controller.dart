@@ -37,7 +37,7 @@ import 'common/profile_recovery.dart';
 import 'models/models.dart';
 import 'views/config/network.dart' show showVpnRestartTip;
 import 'views/profiles/override_profile.dart';
-import 'views/proxies/common.dart' show cancelDelayTests, delayTest;
+import 'views/proxies/common.dart' show cancelDelayTests;
 
 class _RecoveryApplyException implements Exception {
   const _RecoveryApplyException(this.error);
@@ -75,10 +75,15 @@ class AppController {
   bool _isAutoBackupPending = false;
   bool _isAutoBackupRunning = false;
   bool _isAutoBackupSuppressed = false;
+  bool? _canPromptAdmin;
 
   static const _autoBackupFingerprintKey = 'auto_backup_fingerprint';
 
   AppController(this.context, WidgetRef ref) : _ref = ref;
+
+  bool get shouldCorePushForeground =>
+      !globalState.backgroundMode.value ||
+      (system.isDesktop && _ref.read(vpnSettingProvider).trayEnhancement);
 
   DateTime _lastModeChangeTime = DateTime.fromMillisecondsSinceEpoch(0);
   Mode? _appliedMode;
@@ -223,7 +228,8 @@ class AppController {
     }
   }
 
-  Future<void> updateStatus(bool isStart) {
+  Future<void> updateStatus(bool isStart, {bool manual = false}) {
+    if (isStart) _canPromptAdmin = manual || (_canPromptAdmin ?? true);
     return _coreLifecycleLock.synchronized(() => _updateStatus(isStart));
   }
 
@@ -1355,6 +1361,11 @@ class AppController {
     final realTunEnable = _ref.read(realTunEnableProvider);
     final hasAdmin = await system.checkIsAdmin();
     if (enableTun && (!realTunEnable || !hasAdmin)) {
+      if (!hasAdmin && _canPromptAdmin != true) {
+        commonPrint.log('TUN disabled, authorization prompt skipped');
+        _ref.read(realTunEnableProvider.notifier).value = false;
+        return Result.success(false);
+      }
       final code = await system.authorizeCore();
       switch (code) {
         case AuthorizeCode.success:
@@ -1364,11 +1375,14 @@ class AppController {
           break;
         case AuthorizeCode.error:
           commonPrint.warn('TUN disabled, authorization failed');
-          globalState.showNotifier(
-            appLocalizations.tunEnableRequireAdmin,
-            actionLabel: appPath.isPortable ? appLocalizations.restart : null,
-            onAction: appPath.isPortable ? system.restartAsAdmin : null,
-          );
+          _canPromptAdmin = false;
+          if (system.isWindows) {
+            globalState.showNotifier(
+              appLocalizations.tunEnableRequireAdmin,
+              actionLabel: appPath.isPortable ? appLocalizations.restart : null,
+              onAction: appPath.isPortable ? system.restartAsAdmin : null,
+            );
+          }
           enableTun = false;
           break;
       }
@@ -1726,23 +1740,6 @@ class AppController {
       await clashCore.closeGroupConnections(groupName);
     }
     addCheckIp();
-    unawaited(_retestDialerDependents(groupName));
-  }
-
-  Future<void> _retestDialerDependents(String groupName) async {
-    try {
-      final names = (await clashCore.getDialerDependents(groupName)).toSet();
-      if (names.isEmpty) return;
-      final proxies = <String, Proxy>{
-        for (final group in getCurrentGroups())
-          for (final proxy in group.all)
-            if (names.contains(proxy.name)) proxy.name: proxy,
-      };
-      if (proxies.isEmpty) return;
-      await delayTest(proxies.values.toList());
-    } catch (e) {
-      commonPrint.warn('Dialer dependents retest failed: $e');
-    }
   }
 
   Future<void> handleBackOrExit() async {
@@ -1813,11 +1810,13 @@ class AppController {
         final prefs = await preferences.sharedPreferencesCompleter.future;
         await prefs?.setBool('is_tun_running', false);
       }
-      await savePreferences();
-      await clashCore.shutdown();
-      if (clashService != null) {
-        await clashService!.destroy();
-      }
+      await () async {
+        await savePreferences();
+        await clashCore.shutdown();
+        if (clashService != null) {
+          await clashService!.destroy();
+        }
+      }().timeout(const Duration(seconds: 8));
     } catch (e) {
       commonPrint.warn('Exit cleanup failed: $e');
     } finally {
@@ -2124,6 +2123,7 @@ class AppController {
         if (!isInit) {
           await clashCore.init();
           await clashCore.setState(globalState.getCoreState());
+          clashCore.setForeground(shouldCorePushForeground);
         }
       } finally {
         _initCoreFuture = null;
@@ -2691,6 +2691,7 @@ class AppController {
   }
 
   void updateTun() {
+    _canPromptAdmin = true;
     _ref
         .read(patchClashConfigProvider.notifier)
         .updateState((state) => state.copyWith.tun(enable: !state.tun.enable));
@@ -2746,7 +2747,7 @@ class AppController {
   }
 
   void updateStart() {
-    updateStatus(!_ref.read(runTimeProvider.notifier).isStart);
+    updateStatus(!_ref.read(runTimeProvider.notifier).isStart, manual: true);
   }
 
   void updateCurrentSelectedMap(String groupName, String proxyName) {

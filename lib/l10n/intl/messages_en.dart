@@ -2811,5 +2811,14 @@ class MessageLookup extends MessageLookupByLibrary {
     "zerotierDesc": MessageLookupByLibrary.simpleMessage(
       "Join a ZeroTier network by its network ID",
     ),
+    "coreMountReadOnly": MessageLookupByLibrary.simpleMessage(
+      "The app is running from a read-only location, so TUN cannot be enabled. Move it to the Applications folder and reopen it",
+    ),
+    "disableQuicBypassDirect": MessageLookupByLibrary.simpleMessage(
+      "Bypass Direct",
+    ),
+    "disableQuicBypassDirectDesc": MessageLookupByLibrary.simpleMessage(
+      "Automatically allow direct QUIC traffic",
+    ),
   };
 }
